@@ -38,7 +38,17 @@ interface Options {
  * without a verdict simply reads as not-behind. There is no error surface
  * here; the list renders either way.
  */
-export function useMergeStatuses(options: Options): Map<string, MergeStateStatus> {
+export interface MergeStatuses {
+  statuses: Map<string, MergeStateStatus>;
+  /**
+   * Some batch for the current ids is still in flight (or has not started).
+   * Lists hold their order while this is true so the rows re-sort once, when
+   * every batch has landed, instead of once per batch.
+   */
+  pending: boolean;
+}
+
+export function useMergeStatuses(options: Options): MergeStatuses {
   const { enabled, token, ids, refreshSeconds } = options;
   const batches = useMemo(() => mergeStatusBatches(ids).slice(0, MAX_BATCHES), [ids]);
 
@@ -91,11 +101,15 @@ export function useMergeStatuses(options: Options): Map<string, MergeStateStatus
     active: enabled,
   });
 
-  return useMemo(() => {
+  const statuses = useMemo(() => {
     const merged = new Map<string, MergeStateStatus>();
     for (const data of [batch0.data, batch1.data, batch2.data, batch3.data, batch4.data, batch5.data]) {
       for (const [id, status] of mergeStatuses(data)) merged.set(id, status);
     }
     return merged;
   }, [batch0.data, batch1.data, batch2.data, batch3.data, batch4.data, batch5.data]);
+
+  const pending = ![batch0, batch1, batch2, batch3, batch4, batch5].every((batch) => batch.settled);
+
+  return { statuses, pending };
 }

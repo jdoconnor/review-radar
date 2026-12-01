@@ -239,7 +239,7 @@ export function Dashboard({ settings, onChange, theme, onToggleTheme, onSignOut 
     return [...ids];
   }, [reviewPages.nodes, minePages.nodes]);
 
-  const mergeStatusesById = useMergeStatuses({
+  const { statuses: mergeStatusesById, pending: mergeStatusPending } = useMergeStatuses({
     enabled: mergeStatusIds.length > 0,
     token: settings.token,
     ids: mergeStatusIds,
@@ -279,6 +279,12 @@ export function Dashboard({ settings, onChange, theme, onToggleTheme, onSignOut 
       });
     });
   }, [mineQuery.data, seenVersion, viewerLogin, mergeStatusesById]);
+
+  // A fetch lands in pieces: the list first, then each merge-status batch. The
+  // lists hold their row order until every piece is in, so a refresh re-sorts
+  // the cards once instead of once per piece.
+  const reviewSettling = reviewQuery.refreshing || mergeStatusPending;
+  const mineSettling = mineQuery.refreshing || mergeStatusPending;
 
   const mineReadyCount = useMemo(() => countMergeReadiness(mineItems).ready, [mineItems]);
 
@@ -373,6 +379,7 @@ export function Dashboard({ settings, onChange, theme, onToggleTheme, onSignOut 
       heading={wide ? "Needs my review" : undefined}
       active={wide ? tab === "review" : true}
       items={reviewItems}
+      settling={reviewSettling}
       loading={reviewQuery.loading}
       filters={filters}
       sort={sort}
@@ -399,6 +406,7 @@ export function Dashboard({ settings, onChange, theme, onToggleTheme, onSignOut 
       heading={wide ? "My pull requests" : undefined}
       active={wide ? tab === "mine" : true}
       items={mineItems}
+      settling={mineSettling}
       loading={mineQuery.loading}
       filters={filters}
       sort={sort}

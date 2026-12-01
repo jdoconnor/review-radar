@@ -14,6 +14,12 @@ export interface CachedQueryState<T> {
   stale: boolean;
   lastUpdated: number | null;
   rateLimit: RateLimit | null;
+  /**
+   * The current query has a network answer (or a failure) and no request is in
+   * flight. False from the moment the query identity changes until its first
+   * run settles, so callers can tell "nothing started yet" from "done".
+   */
+  settled: boolean;
   /** Resolves when the refresh this call started has settled. */
   refresh: () => Promise<void>;
 }
@@ -50,6 +56,7 @@ export function useCachedQuery<T>(options: Options): CachedQueryState<T> {
   const [stale, setStale] = useState(false);
   const [lastUpdated, setLastUpdated] = useState<number | null>(null);
   const [rateLimit, setRateLimit] = useState<RateLimit | null>(null);
+  const [settledKey, setSettledKey] = useState<string | null>(null);
 
   const generation = useRef(0);
   const failures = useRef(0);
@@ -101,6 +108,7 @@ export function useCachedQuery<T>(options: Options): CachedQueryState<T> {
         if (mounted.current && generation.current === current) {
           setLoading(false);
           setRefreshing(false);
+          setSettledKey(key);
         }
       }
     },
@@ -173,5 +181,19 @@ export function useCachedQuery<T>(options: Options): CachedQueryState<T> {
     return run(true);
   }, [run]);
 
-  return { data, error, warning, loading, refreshing, fromCache, stale, lastUpdated, rateLimit, refresh };
+  const settled = !enabled || !token || (!refreshing && settledKey === key);
+
+  return {
+    data,
+    error,
+    warning,
+    loading,
+    refreshing,
+    fromCache,
+    stale,
+    lastUpdated,
+    rateLimit,
+    settled,
+    refresh,
+  };
 }

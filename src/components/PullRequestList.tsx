@@ -23,6 +23,11 @@ interface Props {
   heading?: string;
   active: boolean;
   items: PullRequestSummary[];
+  /**
+   * A fetch is still landing (the list or its merge statuses). Rows update in
+   * place but keep their order until it settles, then sort once.
+   */
+  settling?: boolean;
   loading: boolean;
   filters: Filters;
   sort: SortOrder;
@@ -50,6 +55,7 @@ export function PullRequestList({
   heading,
   active,
   items,
+  settling = false,
   loading,
   filters,
   sort,
@@ -79,7 +85,7 @@ export function PullRequestList({
         : { ...filters, onlyDirect: false, onlyTeam: false },
     [filters, kind],
   );
-  const visible = useMemo(() => {
+  const sorted = useMemo(() => {
     const filtered = filterSummaries(items, effectiveFilters);
     if (sort === "oldest") {
       return [...filtered].sort((l, r) => Date.parse(l.createdAt) - Date.parse(r.createdAt));
@@ -89,6 +95,36 @@ export function PullRequestList({
     }
     return sortForAttention(filtered);
   }, [items, effectiveFilters, sort]);
+
+  // A refresh lands in pieces (the list, then each merge-status batch), and
+  // sorting after every piece made the cards dance. While a fetch is settling,
+  // keep the order that was last on screen: known rows stay put with fresh
+  // content, departed rows drop out, and new rows join at the end in sort
+  // order. Once everything is in, the full sort applies in one move. Filter
+  // and sort changes are the user's own and always apply at once.
+  const lastOrder = useRef<{ keys: string[]; filters: Filters; sort: SortOrder } | null>(null);
+  const visible = useMemo(() => {
+    const previous = lastOrder.current;
+    if (
+      !settling ||
+      !previous ||
+      previous.keys.length === 0 ||
+      previous.filters !== effectiveFilters ||
+      previous.sort !== sort
+    ) {
+      return sorted;
+    }
+    const rank = new Map(previous.keys.map((key, index) => [key, index]));
+    const known = sorted
+      .filter((pr) => rank.has(pr.key))
+      .sort((l, r) => (rank.get(l.key) ?? 0) - (rank.get(r.key) ?? 0));
+    const fresh = sorted.filter((pr) => !rank.has(pr.key));
+    return [...known, ...fresh];
+  }, [sorted, settling, effectiveFilters, sort]);
+
+  useEffect(() => {
+    lastOrder.current = { keys: visible.map((pr) => pr.key), filters: effectiveFilters, sort };
+  }, [visible, effectiveFilters, sort]);
 
   // A poll can reorder, insert or drop rows at any moment. If that happens while
   // the pointer rests over a card, the card under the cursor changes and a click
