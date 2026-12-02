@@ -585,6 +585,16 @@
     color: var(--muted);
   }
 
+  .github-status {
+    margin-block-end: 0.75rem;
+  }
+
+  .github-status-list {
+    margin: 0.25rem 0;
+    padding-inline-start: 1.25rem;
+    list-style: disc;
+  }
+
   .status-icon {
     display: inline-flex;
     align-items: center;

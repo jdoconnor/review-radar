@@ -57,17 +57,25 @@ Repository permissions:
 | Permission | Access | Why |
 | --- | --- | --- |
 | Metadata | Read-only | Mandatory for every fine-grained token. |
-| Pull requests | Read-only | PR search, reviews, review requests and mergeability. |
-| Issues | Read-only | PR labels and issue comments. |
+| Pull requests | Read-only | PR search, reviews, review requests, labels, comments and mergeability. |
 | Contents | Read-only | The commit behind each PR's CI rollup. |
 | Checks | Read-only | Check runs in the CI rollup. |
 | Commit statuses | Read-only | Legacy status contexts in the CI rollup. |
+
+Issues is not needed: GitHub accepts Pull requests read for a pull request's
+labels and issue comments.
 
 Organization permission:
 
 | Permission | Access | Why |
 | --- | --- | --- |
 | Members | Read-only | Resolves team review requests to team names. |
+
+A fine-grained token belongs to one resource owner: your account or a single
+organization. Pull requests in repositories the token cannot see are simply
+missing from the search results, with no error, so if you review across several
+organizations use a classic token (or one fine-grained token per owner). Some
+organizations must also approve fine-grained tokens before they work.
 
 If your organization uses SAML SSO, authorize the token for that organization.
 Without `Contents: Read-only`, token validation still succeeds, but the commit
@@ -78,11 +86,27 @@ request and shows a **Limited data.** warning that names the exact repository
 permissions to add, instead of dropping the view.
 
 For a classic token, use `repo` for private repositories (or `public_repo` for
-public-only) and `read:org` for team review requests. The app never writes, so
-fine-grained read-only permissions are preferred.
+public-only) and `read:org` for team review requests. `repo` also grants write
+access, which the app never uses, so fine-grained read-only permissions are
+preferred when all your repositories share one owner.
+
+A 401 means the token itself is invalid, expired or revoked, not that it lacks a
+permission; missing permissions show up as a **Token permissions.** or
+**Limited data.** message instead.
 
 The token is stored in `localStorage` and sent only to
 `https://api.github.com/graphql`.
+
+### GitHub status
+
+Turn on **Check GitHub status on every refresh** in Settings (off by default,
+so out of the box the app talks only to the GitHub API). Then every refresh,
+polled or manual, also reads GitHub's public status summary from
+`https://www.githubstatus.com/api/v2/summary.json` (no token, cookie or
+referrer). When GitHub reports an incident, degraded component or maintenance, a
+banner names it and links to githubstatus.com. A failed status check is ignored
+and keeps the last known status. A refresh that ended rate-limited skips the
+check, so a rate-limited dashboard makes no extra requests.
 
 ## Deploy to Cloudflare Workers
 
@@ -111,7 +135,8 @@ and an empty `previews` block. The block is required by `wrangler preview`; it i
 empty because this static Worker has no preview-specific variables, secrets or
 bindings. `public/_headers` is copied to `dist/_headers` and sets the CSP,
 referrer policy, `nosniff`, permissions policy and COOP. The CSP allows network
-traffic only to `https://api.github.com`; GitHub Enterprise users must add their
+traffic only to `https://api.github.com` and `https://www.githubstatus.com`;
+GitHub Enterprise users must add their
 host to `connect-src` and `img-src`.
 
 ## Caching model
