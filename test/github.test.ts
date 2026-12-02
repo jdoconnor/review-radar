@@ -63,7 +63,8 @@ describe("fetchGraphQL error taxonomy", () => {
 
     const error = await rejected(fetchGraphQL("token", "query", {}));
     expect(error.kind).toBe("forbidden");
-    expect(error.message).toContain("Contents, Checks and Commit statuses");
+    expect(error.message).toContain("Contents and Commit statuses");
+    expect(error.message).not.toContain("Checks");
   });
 
   it("keeps partial data when only the CI field is forbidden", async () => {
@@ -85,10 +86,10 @@ describe("fetchGraphQL error taxonomy", () => {
     expect(result.data.search.nodes).toEqual([]);
     expect(result.warning).toContain("Some CI data could not be loaded");
     expect(result.warning?.match(/Resource not accessible/g)).toBeNull();
-    expect(result.warning).toContain("Contents, Checks and Commit statuses");
+    expect(result.warning).toContain("Contents and Commit statuses");
   });
 
-  it("names the exact permissions when check contexts are forbidden", async () => {
+  it("does not warn when only check contexts are forbidden: a fine-grained token cannot grant Checks", async () => {
     vi.stubGlobal(
       "fetch",
       vi.fn(async () =>
@@ -106,9 +107,7 @@ describe("fetchGraphQL error taxonomy", () => {
     );
 
     const result = await fetchGraphQL<{ search: { nodes: unknown[] } }>("token", "query", {});
-    expect(result.warning).toContain("Checks (read-only) and Commit statuses (read-only)");
-    expect(result.warning).not.toContain("Contents (read-only)");
-    expect(result.warning).toContain("Then refresh.");
+    expect(result.warning).toBeNull();
   });
 
   it("names Contents when the commit behind the rollup is forbidden", async () => {
@@ -130,10 +129,10 @@ describe("fetchGraphQL error taxonomy", () => {
 
     const result = await fetchGraphQL<{ search: { nodes: unknown[] } }>("token", "query", {});
     expect(result.warning).toContain("Contents (read-only)");
-    expect(result.warning).not.toContain("Checks (read-only)");
+    expect(result.warning).not.toContain("Checks");
   });
 
-  it("combines every missing CI permission into one instruction", async () => {
+  it("names only the fixable permission when contexts are forbidden too", async () => {
     vi.stubGlobal(
       "fetch",
       vi.fn(async () =>
@@ -156,7 +155,8 @@ describe("fetchGraphQL error taxonomy", () => {
     );
 
     const result = await fetchGraphQL<{ search: { nodes: unknown[] } }>("token", "query", {});
-    expect(result.warning).toContain("Contents (read-only), Checks (read-only) and Commit statuses (read-only)");
+    expect(result.warning).toContain("Contents (read-only)");
+    expect(result.warning).not.toContain("Checks");
   });
 
   it("still fails when a forbidden response has no data", async () => {
@@ -307,6 +307,6 @@ describe("fetchGraphQL error taxonomy", () => {
     const result = await fetchGraphQL<{ search: { nodes: unknown[] } }>("token", query, variables);
     expect(result.stale).toBe(true);
     expect(result.warning).not.toContain("Old warning text");
-    expect(result.warning).toContain("Contents, Checks and Commit statuses (all read-only)");
+    expect(result.warning).toContain("Contents and Commit statuses (both read-only)");
   });
 });

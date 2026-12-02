@@ -59,8 +59,14 @@ Repository permissions:
 | Metadata | Read-only | Mandatory for every fine-grained token. |
 | Pull requests | Read-only | PR search, reviews, review requests, labels, comments and mergeability. |
 | Contents | Read-only | The commit behind each PR's CI rollup. |
-| Checks | Read-only | Check runs in the CI rollup. |
 | Commit statuses | Read-only | Legacy status contexts in the CI rollup. |
+
+There is no Checks permission to select: GitHub offers it only to GitHub Apps,
+not to fine-grained personal access tokens. A fine-grained token therefore
+cannot read the individual check runs in a PR's CI rollup. The dashboard still
+shows the rollup's overall state (passing, failing, pending), just without the
+"N/M failing" count, and it does not warn about it. Use a classic token if you
+want per-check counts.
 
 Issues is not needed: GitHub accepts Pull requests read for a pull request's
 labels and issue comments.
@@ -79,9 +85,7 @@ organizations must also approve fine-grained tokens before they work.
 
 If your organization uses SAML SSO, authorize the token for that organization.
 Without `Contents: Read-only`, token validation still succeeds, but the commit
-behind each PR's CI rollup is forbidden. Without `Checks: Read-only` and
-`Commit statuses: Read-only`, the rollup state can load but the individual
-contexts are forbidden. In either case the dashboard still renders every pull
+behind each PR's CI rollup is forbidden. The dashboard still renders every pull
 request and shows a **Limited data.** warning that names the exact repository
 permissions to add, instead of dropping the view.
 

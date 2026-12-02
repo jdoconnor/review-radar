@@ -39,7 +39,7 @@ export interface GraphQLPayload<T> {
 // Bump when the wording or derivation of `warning` changes. Cached payloads
 // from an older version still render, but skip the conditional request so the
 // next successful fetch replaces the stale warning text.
-const WARNING_VERSION = 3;
+const WARNING_VERSION = 4;
 
 // GitHub's edge occasionally answers a GraphQL request with a bare HTML
 // 502/503 page. Those pages carry no CORS header, so the browser hides them:
@@ -162,20 +162,16 @@ interface GraphQLErrorShape {
   path?: Array<string | number>;
 }
 
-type PermissionKey = "contents" | "checks" | "statuses" | "pullRequests" | "members";
+type PermissionKey = "contents" | "pullRequests" | "members";
 
 const PERMISSION_ORDER: PermissionKey[] = [
   "contents",
-  "checks",
-  "statuses",
   "pullRequests",
   "members",
 ];
 
 const PERMISSION_INFO: Record<PermissionKey, { label: string; scope: "repository" | "organization" }> = {
   contents: { label: "Contents (read-only)", scope: "repository" },
-  checks: { label: "Checks (read-only)", scope: "repository" },
-  statuses: { label: "Commit statuses (read-only)", scope: "repository" },
   pullRequests: { label: "Pull requests (read-only)", scope: "repository" },
   members: { label: "Members (read-only, organization)", scope: "organization" },
 };
@@ -211,13 +207,28 @@ function formatList(items: string[]): string {
   return `${items.slice(0, -1).join(", ")} and ${items[items.length - 1]}`;
 }
 
+/**
+ * The individual entries of a CI rollup. Check runs need the Checks permission,
+ * which GitHub offers only to GitHub Apps, never to fine-grained personal
+ * access tokens, so a fine-grained token always gets these forbidden. The
+ * rollup's overall state still loads.
+ */
+function isContextPath(path: Array<string | number>): boolean {
+  return path.includes("contexts");
+}
+
+/** Every error is a forbidden rollup entry: nothing the user can fix with a fine-grained token. */
+function contextsOnly(errors: GraphQLErrorShape[]): boolean {
+  return errors.length > 0 && errors.every((error) => isContextPath(error.path ?? []));
+}
+
 function permissionsFor(errors: GraphQLErrorShape[]): PermissionKey[] {
   const found = new Set<PermissionKey>();
   for (const error of errors) {
     const path = error.path ?? [];
-    if (path.includes("contexts")) {
-      found.add("checks");
-      found.add("statuses");
+    if (isContextPath(path)) {
+      // Handled by contextsOnly(): no permission a fine-grained token can add.
+      continue;
     } else if (path.includes("commits") || path.includes("statusCheckRollup")) {
       found.add("contents");
     } else if (path.includes("requestedReviewer")) {
@@ -261,7 +272,7 @@ function permissionInstructions(permissions: PermissionKey[]): string {
 }
 
 const FALLBACK_HINT =
-  "Check the token's repository access; the CI rollup needs Contents, Checks and Commit statuses (all read-only).";
+  "Check the token's repository access; the CI rollup needs Contents and Commit statuses (both read-only).";
 
 function permissionHint(errors: GraphQLErrorShape[]): string {
   const permissions = permissionsFor(errors);
@@ -271,12 +282,15 @@ function permissionHint(errors: GraphQLErrorShape[]): string {
   return `${permissionInstructions(permissions)} Then refresh.`;
 }
 
-function partialDataWarning(errors: GraphQLErrorShape[]): string {
-  const permissions = permissionsFor(errors);
-  const ciOnly =
-    permissions.length === 0 ||
-    permissions.every((key) => key === "contents" || key === "checks" || key === "statuses");
-  return `${ciOnly ? "Some CI data could not be loaded." : "Some data could not be loaded."} ${permissionHint(errors)}`;
+function partialDataWarning(errors: GraphQLErrorShape[]): string | null {
+  // A fine-grained token cannot read individual check runs (there is no Checks
+  // permission to grant), but the overall CI state still shows. Warning about
+  // it on every refresh would nag about something the user cannot fix.
+  if (contextsOnly(errors)) return null;
+  const fixable = errors.filter((error) => !isContextPath(error.path ?? []));
+  const permissions = permissionsFor(fixable);
+  const ciOnly = permissions.length === 0 || permissions.every((key) => key === "contents");
+  return `${ciOnly ? "Some CI data could not be loaded." : "Some data could not be loaded."} ${permissionHint(fixable)}`;
 }
 
 function messageFromBody(body: unknown, fallback: string): string {
