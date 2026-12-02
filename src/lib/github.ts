@@ -39,7 +39,7 @@ export interface GraphQLPayload<T> {
 // Bump when the wording or derivation of `warning` changes. Cached payloads
 // from an older version still render, but skip the conditional request so the
 // next successful fetch replaces the stale warning text.
-const WARNING_VERSION = 2;
+const WARNING_VERSION = 3;
 
 // GitHub's edge occasionally answers a GraphQL request with a bare HTML
 // 502/503 page. Those pages carry no CORS header, so the browser hides them:
@@ -162,14 +162,13 @@ interface GraphQLErrorShape {
   path?: Array<string | number>;
 }
 
-type PermissionKey = "contents" | "checks" | "statuses" | "pullRequests" | "issues" | "members";
+type PermissionKey = "contents" | "checks" | "statuses" | "pullRequests" | "members";
 
 const PERMISSION_ORDER: PermissionKey[] = [
   "contents",
   "checks",
   "statuses",
   "pullRequests",
-  "issues",
   "members",
 ];
 
@@ -178,7 +177,6 @@ const PERMISSION_INFO: Record<PermissionKey, { label: string; scope: "repository
   checks: { label: "Checks (read-only)", scope: "repository" },
   statuses: { label: "Commit statuses (read-only)", scope: "repository" },
   pullRequests: { label: "Pull requests (read-only)", scope: "repository" },
-  issues: { label: "Issues (read-only)", scope: "repository" },
   members: { label: "Members (read-only, organization)", scope: "organization" },
 };
 
@@ -224,9 +222,11 @@ function permissionsFor(errors: GraphQLErrorShape[]): PermissionKey[] {
       found.add("contents");
     } else if (path.includes("requestedReviewer")) {
       found.add("members");
-    } else if (path.includes("labels") || path.includes("comments")) {
-      found.add("issues");
     } else if (
+      // Labels and issue comments on a pull request accept either Issues or
+      // Pull requests read; Pull requests is already required, so ask for it.
+      path.includes("labels") ||
+      path.includes("comments") ||
       path.includes("reviewRequests") ||
       path.includes("reviews") ||
       path.includes("reviewDecision") ||
@@ -389,7 +389,7 @@ export async function fetchGraphQL<T>(
   const rateLimit = bodyRateLimit ?? headerRateLimit;
 
   if (response.status === 401) {
-    throw new GithubError("auth", "GitHub rejected the token. Check that it is valid and has repo access.", 401);
+    throw new GithubError("auth", "GitHub rejected the token. It may be mistyped, expired or revoked; create a new one and replace it in Settings.", 401);
   }
   if (response.status === 403 || response.status === 429) {
     const message = messageFromBody(body, "GitHub returned 403 Forbidden.");

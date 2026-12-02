@@ -33,7 +33,7 @@ export function TokenSetup({ onSave, theme, onToggleTheme }: Props) {
       const message =
         caught instanceof GithubError
           ? caught.kind === "auth"
-            ? "GitHub rejected that token. A fine-grained token needs read access to the repositories you want to watch."
+            ? "GitHub rejected that token. It may be mistyped, expired or revoked; check it and try again."
             : caught.kind === "forbidden"
               ? "That token is valid but is missing a permission. Check its repository access and the read-only permissions listed above."
               : caught.message
@@ -74,9 +74,11 @@ export function TokenSetup({ onSave, theme, onToggleTheme }: Props) {
             aria-describedby="token-help token-storage-note"
           />
           <p id="token-help" className="hint">
-            Fine-grained token: Pull requests, Issues, Contents, Checks, Commit statuses and Metadata
-            (read-only). Add Members (read-only) for team review requests. Classic token:{" "}
-            <code>repo</code> and <code>read:org</code>.
+            Fine-grained token: Pull requests, Contents, Checks, Commit statuses and Metadata
+            (read-only), with access to the repositories you review. Add the organization's Members
+            (read-only) for team review requests. A fine-grained token covers one owner (you or one
+            organization); pull requests elsewhere won't show. Classic token: <code>repo</code> and{" "}
+            <code>read:org</code>.
           </p>
           <p id="token-storage-note" className="hint" data-testid="token-storage-note">
             The token is stored in this browser, never sent to us, and cleared when you sign out.

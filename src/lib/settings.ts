@@ -5,12 +5,16 @@ export interface Settings {
   refreshSeconds: number;
   defaultTab: "review" | "mine";
   theme: ThemePreference;
+  /** Opt-in: also read githubstatus.com after each refresh. Off by default so
+   * the app talks to nothing but the GitHub API unless the user asks. */
+  checkGithubStatus: boolean;
 }
 
 const TOKEN_KEY = "review-radar.token";
 const REFRESH_KEY = "review-radar.refresh-seconds";
 const TAB_KEY = "review-radar.default-tab";
 const THEME_KEY = "review-radar.theme";
+const STATUS_KEY = "review-radar.check-github-status";
 const LAST_SEEN_KEY = "review-radar.last-seen";
 const BASELINE_KEY = "review-radar.activity-baseline";
 
@@ -55,6 +59,7 @@ export function loadSettings(): Settings {
     refreshSeconds: Number.isFinite(refresh) && refresh >= 15 ? refresh : 60,
     defaultTab: tab === "mine" ? "mine" : "review",
     theme: theme === "light" || theme === "dark" ? theme : "system",
+    checkGithubStatus: read(STATUS_KEY) === "1",
   };
 }
 
@@ -64,6 +69,7 @@ export function saveSettings(settings: Settings): void {
   write(REFRESH_KEY, String(settings.refreshSeconds));
   write(TAB_KEY, settings.defaultTab);
   write(THEME_KEY, settings.theme);
+  write(STATUS_KEY, settings.checkGithubStatus ? "1" : "0");
 }
 
 export function clearToken(): void {

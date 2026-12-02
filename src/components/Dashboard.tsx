@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useCachedQuery } from "../hooks/useCachedQuery";
+import { useGithubStatus } from "../hooks/useGithubStatus";
 import { useMediaQuery } from "../hooks/useMediaQuery";
 import { useMergeStatuses } from "../hooks/useMergeStatuses";
 import { usePaginatedList } from "../hooks/usePaginatedList";
@@ -14,6 +15,7 @@ import {
   clockTime,
 } from "../lib/normalize";
 import type { MySearchPayload, SearchPayload } from "../lib/types";
+import { GITHUB_STATUS_PAGE, hasOutage, type GithubStatus } from "../lib/githubStatus";
 import type { Settings } from "../lib/settings";
 import type { ResolvedTheme, ThemePreference } from "../lib/theme";
 import { loadFilterDefaults, saveFilterDefaults } from "../lib/filterDefaults";
@@ -210,6 +212,15 @@ export function Dashboard({ settings, onChange, theme, onToggleTheme, onSignOut 
     refreshSeconds: settings.refreshSeconds,
     active: tab === "mine",
   });
+
+  // When enabled in Settings, every finished refresh (poll or manual) also asks githubstatus.com whether GitHub
+  // itself is having a bad day, so a failing fetch can be told apart from a
+  // problem on this end.
+  const githubStatus = useGithubStatus(
+    settings.checkGithubStatus,
+    reviewQuery.refreshing || mineQuery.refreshing,
+    reviewQuery.error?.kind === "rate-limit" || mineQuery.error?.kind === "rate-limit",
+  );
 
   const viewerLogin =
     reviewQuery.data?.viewer?.login ?? mineQuery.data?.viewer?.login ?? sessionViewer;
@@ -568,6 +579,7 @@ export function Dashboard({ settings, onChange, theme, onToggleTheme, onSignOut 
       </header>
 
       <main className="content" aria-busy={manualRefreshing || undefined}>
+        <GithubStatusBanner status={githubStatus} />
         <ListToolbar
           filters={filters}
           onFiltersChange={setFilters}
@@ -619,6 +631,7 @@ export function Dashboard({ settings, onChange, theme, onToggleTheme, onSignOut 
               onSaveToken={(token) => void saveToken(token)}
               onRefreshChange={(refreshSeconds) => onChange({ ...settings, refreshSeconds })}
               onThemeChange={(nextTheme) => onChange({ ...settings, theme: nextTheme })}
+              onCheckStatusChange={(checkGithubStatus) => onChange({ ...settings, checkGithubStatus })}
               onClearCache={() => void clearLocalCache()}
               onSignOut={signOut}
             />
@@ -629,12 +642,54 @@ export function Dashboard({ settings, onChange, theme, onToggleTheme, onSignOut 
   );
 }
 
+function GithubStatusBanner({ status }: { status: GithubStatus | null }) {
+  if (!status || !hasOutage(status)) return null;
+  const severe = status.indicator === "major" || status.indicator === "critical";
+  const checked = clockTime(status.checkedAt);
+  return (
+    <div
+      className={`alert ${severe ? "alert-error" : "alert-warning"} github-status`}
+      role="status"
+      data-testid="github-status"
+      data-indicator={status.indicator}
+    >
+      <div>
+        <strong>GitHub status: {status.description || "Service disruption"}.</strong>{" "}
+        {status.incidents.length > 0 ? (
+          <ul className="github-status-list">
+            {status.incidents.map((incident) => (
+              <li key={`${incident.name}-${incident.status}`}>
+                {incident.url ? (
+                  <a href={incident.url} target="_blank" rel="noopener noreferrer" className="link">
+                    {incident.name}
+                  </a>
+                ) : (
+                  incident.name
+                )}
+                {incident.status ? <span className="banner-sub"> ({incident.status})</span> : null}
+              </li>
+            ))}
+          </ul>
+        ) : null}
+        {status.degraded.length > 0 ? (
+          <span className="banner-sub"> Affected: {status.degraded.join(", ")}.</span>
+        ) : null}{" "}
+        <a href={GITHUB_STATUS_PAGE} target="_blank" rel="noopener noreferrer" className="link">
+          githubstatus.com
+        </a>
+        {checked ? <span className="banner-sub"> · checked {checked}</span> : null}
+      </div>
+    </div>
+  );
+}
+
 function SettingsForm({
   settings,
   cacheInfo,
   onSaveToken,
   onRefreshChange,
   onThemeChange,
+  onCheckStatusChange,
   onClearCache,
   onSignOut,
 }: {
@@ -643,6 +698,7 @@ function SettingsForm({
   onSaveToken: (token: string) => void;
   onRefreshChange: (seconds: number) => void;
   onThemeChange: (theme: ThemePreference) => void;
+  onCheckStatusChange: (enabled: boolean) => void;
   onClearCache: () => void;
   onSignOut: () => void;
 }) {
@@ -702,6 +758,23 @@ function SettingsForm({
         <option value="light">Light</option>
         <option value="dark">Dark</option>
       </select>
+
+      <label className="label cursor-pointer justify-start gap-2" htmlFor="check-github-status">
+        <input
+          id="check-github-status"
+          type="checkbox"
+          className="checkbox checkbox-sm"
+          checked={settings.checkGithubStatus}
+          onChange={(event) => onCheckStatusChange(event.target.checked)}
+          data-testid="check-github-status"
+          aria-describedby="check-github-status-help"
+        />
+        Check GitHub status on every refresh
+      </label>
+      <p id="check-github-status-help" className="hint">
+        Reads githubstatus.com after each refresh and shows a banner during an outage. No token
+        or cookie is sent there.
+      </p>
 
       <p className="hint" data-testid="cache-stats">
         {cacheInfo
