@@ -439,7 +439,7 @@ describe("App", () => {
     expect(await screen.findByText("Add a review queue")).toBeInTheDocument();
     const warning = await screen.findByTestId("permission-warning");
     expect(warning).toHaveTextContent("Limited data");
-    expect(warning).toHaveTextContent("Contents, Checks and Commit statuses");
+    expect(warning).toHaveTextContent("Contents and Commit statuses");
     expect(screen.queryByTestId("permission-error")).not.toBeInTheDocument();
     expect(screen.getByTestId("review-queue")).toBeInTheDocument();
   });

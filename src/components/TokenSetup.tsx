@@ -74,8 +74,9 @@ export function TokenSetup({ onSave, theme, onToggleTheme }: Props) {
             aria-describedby="token-help token-storage-note"
           />
           <p id="token-help" className="hint">
-            Fine-grained token: Pull requests, Contents, Checks, Commit statuses and Metadata
-            (read-only), with access to the repositories you review. Add the organization's Members
+            Fine-grained token: Pull requests, Contents, Commit statuses and Metadata (read-only), with
+            access to the repositories you review. It shows each PR's overall CI state; per-check
+            failure counts need a classic token. Add the organization's Members
             (read-only) for team review requests. A fine-grained token covers one owner (you or one
             organization); pull requests elsewhere won't show. Classic token: <code>repo</code> and{" "}
             <code>read:org</code>.
