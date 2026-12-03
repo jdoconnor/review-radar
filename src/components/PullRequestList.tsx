@@ -249,12 +249,12 @@ export function PullRequestList({
       } else if (event.key === "Enter" || event.key === "o") {
         const selected = rows.find((item) => item.key === current);
         if (selected) {
-          if (selected.newActivity > 0) markSeen(selected.key);
+          if (selected.newActivity > 0 || (selected.unreadMentions ?? 0) > 0) markSeen(selected.key);
           window.open(selected.url, "_blank", "noopener,noreferrer");
         }
       } else if (event.key === "m") {
         const selected = rows.find((item) => item.key === current);
-        if (selected && selected.newActivity > 0) markSeen(selected.key);
+        if (selected && (selected.newActivity > 0 || (selected.unreadMentions ?? 0) > 0)) markSeen(selected.key);
       } else if (event.key === "r") {
         refresh();
       } else if (event.key === "/") {

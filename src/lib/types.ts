@@ -262,6 +262,8 @@ export interface PullRequestSummary {
   comments: number;
   newActivity: number;
   lastSeenAt: number | null;
+  /** Unread `@viewer` mentions on this pull request; see lib/mentions.ts. */
+  unreadMentions?: number;
   checks: CheckSummary;
   /** Whether every known condition for merging is satisfied, and what is left. */
   readiness: MergeReadiness;
