@@ -270,6 +270,17 @@ export function NewActivityPill({ count }: { count: number }) {
   );
 }
 
+export function MentionPill({ count }: { count: number }) {
+  if (count <= 0) return null;
+  const label = `${count} unread ${count === 1 ? "mention" : "mentions"} of you`;
+  return (
+    <span className="badge badge-sm mention-pill" data-testid="mention-pill" title={label}>
+      <span aria-hidden="true">@ you{count > 1 ? ` ×${count}` : ""}</span>
+      <span className="sr-only">{label}</span>
+    </span>
+  );
+}
+
 export function DraftPill() {
   return (
     <span className="badge badge-sm badge-ghost draft" data-testid="draft-pill">

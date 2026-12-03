@@ -10,6 +10,7 @@ import {
   DirectReviewPill,
   DraftPill,
   LabelChips,
+  MentionPill,
   MergeReadinessPill,
   NewActivityPill,
   RebaseStatus,
@@ -70,7 +71,7 @@ export function PullRequestRow({
   // must not mark every row read. Only rows with activity have anything to
   // clear, which also keeps clicks in the review queue from writing a mark.
   const markRead = (): void => {
-    if (pr.newActivity > 0) onMarkSeen(pr.key);
+    if (pr.newActivity > 0 || (pr.unreadMentions ?? 0) > 0) onMarkSeen(pr.key);
   };
 
   const rowStyle = {
@@ -204,6 +205,7 @@ export function PullRequestRow({
         ) : null}
         <TeamReviewPill teams={pr.teamReviewRequests} />
         <ChangesPill count={pr.changesRequested} />
+        <MentionPill count={pr.unreadMentions ?? 0} />
         <NewActivityPill count={pr.newActivity} />
         <span className="status-icons" data-testid="status-icons">
           {kind === "mine" ? (

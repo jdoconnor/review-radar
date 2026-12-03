@@ -6,7 +6,24 @@ import { useMergeStatuses } from "../hooks/useMergeStatuses";
 import { usePaginatedList } from "../hooks/usePaginatedList";
 import { cacheStats, clearCache, pruneCacheIfDue, type CacheStats } from "../lib/cache";
 import { queryFor, variablesFor, withMergeStatuses } from "../lib/queries";
-import { markSeen, clearLastSeen, lastSeenFor, baselineFor, ensureBaseline } from "../lib/settings";
+import {
+  markSeen,
+  markManySeen,
+  clearLastSeen,
+  lastSeenFor,
+  baselineFor,
+  ensureBaseline,
+} from "../lib/settings";
+import {
+  MENTIONS_QUERY,
+  extractMentions,
+  isMentionUnread,
+  mentionSeenKey,
+  mentionsVariables,
+  unreadBySubject,
+  type Mention,
+  type MentionsPayload,
+} from "../lib/mentions";
 import {
   countMergeReadiness,
   pullRequestKey,
@@ -21,6 +38,7 @@ import type { ResolvedTheme, ThemePreference } from "../lib/theme";
 import { loadFilterDefaults, saveFilterDefaults } from "../lib/filterDefaults";
 import { DEFAULT_SORT, EMPTY_FILTERS, isSortOrder, ListToolbar } from "./ListToolbar";
 import type { Filters, SortOrder } from "./ListToolbar";
+import { MentionsPanel } from "./MentionsPanel";
 import { PullRequestList } from "./PullRequestList";
 import { ThemeToggle } from "./ThemeToggle";
 
@@ -50,6 +68,7 @@ export function Dashboard({ settings, onChange, theme, onToggleTheme, onSignOut 
   const [tab, setTab] = useState<Settings["defaultTab"]>(settings.defaultTab);
   const [seenVersion, setSeenVersion] = useState(0);
   const [showSettings, setShowSettings] = useState(false);
+  const [showMentions, setShowMentions] = useState(false);
   const [cacheInfo, setCacheInfo] = useState<CacheStats | null>(null);
   const [online, setOnline] = useState(typeof navigator === "undefined" ? true : navigator.onLine);
   const [documentHidden, setDocumentHidden] = useState(typeof document === "undefined" ? true : document.hidden);
@@ -213,6 +232,30 @@ export function Dashboard({ settings, onChange, theme, onToggleTheme, onSignOut 
     active: tab === "mine",
   });
 
+  // Mentions are polled whichever view is open: the header badge is how the
+  // reader learns about a new one. One request, like every other view. It
+  // waits for the review queue's first clean answer, so the lists load first
+  // and a rate-limited or rejected token never costs a third request.
+  const [mentionsEnabled, setMentionsEnabled] = useState(false);
+  const reviewErrorKind = reviewQuery.error?.kind;
+  useEffect(() => {
+    if (mentionsEnabled || !reviewQuery.settled || !reviewQuery.data) return;
+    if (reviewErrorKind === "rate-limit" || reviewErrorKind === "auth") return;
+    setMentionsEnabled(true);
+  }, [mentionsEnabled, reviewQuery.settled, reviewQuery.data, reviewErrorKind]);
+  useEffect(() => {
+    setMentionsEnabled(false);
+  }, [settings.token]);
+  const mentionVars = useMemo(() => mentionsVariables(), []);
+  const mentionsQuery = useCachedQuery<MentionsPayload>({
+    enabled: mentionsEnabled,
+    token: settings.token,
+    query: MENTIONS_QUERY,
+    variables: mentionVars,
+    refreshSeconds: settings.refreshSeconds,
+    active: true,
+  });
+
   // When enabled in Settings, every finished refresh (poll or manual) also asks githubstatus.com whether GitHub
   // itself is having a bad day, so a failing fetch can be told apart from a
   // problem on this end.
@@ -223,7 +266,31 @@ export function Dashboard({ settings, onChange, theme, onToggleTheme, onSignOut 
   );
 
   const viewerLogin =
-    reviewQuery.data?.viewer?.login ?? mineQuery.data?.viewer?.login ?? sessionViewer;
+    reviewQuery.data?.viewer?.login ??
+    mineQuery.data?.viewer?.login ??
+    mentionsQuery.data?.viewer?.login ??
+    sessionViewer;
+
+  const mentions = useMemo(
+    () => extractMentions(mentionsQuery.data, viewerLogin),
+    [mentionsQuery.data, viewerLogin],
+  );
+  const unreadMentionIds = useMemo(() => {
+    void seenVersion;
+    const now = Date.now();
+    return new Set(
+      mentions
+        .filter((mention) => isMentionUnread(mention, lastSeenFor(mentionSeenKey(mention)), now))
+        .map((mention) => mention.id),
+    );
+  }, [mentions, seenVersion]);
+  const unreadMentionsBySubject = useMemo(
+    () => unreadBySubject(mentions, unreadMentionIds),
+    [mentions, unreadMentionIds],
+  );
+  const unreadMentionCount = unreadMentionIds.size;
+  const mentionsRef = useRef<Mention[]>(mentions);
+  mentionsRef.current = mentions;
 
   // Lazy pagination: the first page is the cache-first query above; "Load
   // more" appends further pages of 25 without ever auto-fetching them, so
@@ -261,15 +328,19 @@ export function Dashboard({ settings, onChange, theme, onToggleTheme, onSignOut 
     void seenVersion;
     const nodes = withMergeStatuses(reviewPages.nodes, mergeStatusesById);
     const parents = stackParents(nodes);
-    return nodes.map((pr) =>
-      toSummary(pr, {
-        lastSeenAt: null,
-        reviewRequestedFromMe: true,
-        viewerLogin,
-        stackedOn: parents.get(pullRequestKey(pr)) ?? null,
-      }),
-    );
-  }, [reviewPages.nodes, seenVersion, viewerLogin, mergeStatusesById]);
+    return nodes.map((pr) => {
+      const key = pullRequestKey(pr);
+      return {
+        ...toSummary(pr, {
+          lastSeenAt: null,
+          reviewRequestedFromMe: true,
+          viewerLogin,
+          stackedOn: parents.get(key) ?? null,
+        }),
+        unreadMentions: unreadMentionsBySubject.get(key) ?? 0,
+      };
+    });
+  }, [reviewPages.nodes, seenVersion, viewerLogin, mergeStatusesById, unreadMentionsBySubject]);
 
   const mineItems = useMemo(() => {
     void seenVersion;
@@ -282,14 +353,17 @@ export function Dashboard({ settings, onChange, theme, onToggleTheme, onSignOut 
     const baseline = baselineFor();
     return nodes.map((pr) => {
       const key = pullRequestKey(pr);
-      return toSummary(pr, {
-        lastSeenAt: lastSeenFor(key) ?? baseline,
-        reviewRequestedFromMe: false,
-        viewerLogin,
-        stackedOn: parents.get(key) ?? null,
-      });
+      return {
+        ...toSummary(pr, {
+          lastSeenAt: lastSeenFor(key) ?? baseline,
+          reviewRequestedFromMe: false,
+          viewerLogin,
+          stackedOn: parents.get(key) ?? null,
+        }),
+        unreadMentions: unreadMentionsBySubject.get(key) ?? 0,
+      };
     });
-  }, [mineQuery.data, seenVersion, viewerLogin, mergeStatusesById]);
+  }, [minePages.nodes, seenVersion, viewerLogin, mergeStatusesById, unreadMentionsBySubject]);
 
   // A fetch lands in pieces: the list first, then each merge-status batch. The
   // lists hold their row order until every piece is in, so a refresh re-sorts
@@ -316,8 +390,22 @@ export function Dashboard({ settings, onChange, theme, onToggleTheme, onSignOut 
     [reviewItems, mineItems],
   );
 
+  // Reading a pull request also reads the mentions on it.
   const onMarkSeen = useCallback((key: string) => {
-    markSeen(key);
+    const at = Date.now();
+    markSeen(key, at);
+    const onSubject = mentionsRef.current.filter((mention) => mention.subjectKey === key);
+    if (onSubject.length > 0) markManySeen(onSubject.map(mentionSeenKey), at);
+    setSeenVersion((value) => value + 1);
+  }, []);
+
+  const onOpenMention = useCallback((mention: Mention) => {
+    markSeen(mentionSeenKey(mention));
+    setSeenVersion((value) => value + 1);
+  }, []);
+
+  const onMarkAllMentionsRead = useCallback(() => {
+    markManySeen(mentionsRef.current.map(mentionSeenKey));
     setSeenVersion((value) => value + 1);
   }, []);
 
@@ -337,8 +425,11 @@ export function Dashboard({ settings, onChange, theme, onToggleTheme, onSignOut 
   }, []);
 
   const refreshAll = useCallback(() => {
-    runManualRefresh([reviewQuery.refresh, mineQuery.refresh], "both queues");
-  }, [runManualRefresh, reviewQuery.refresh, mineQuery.refresh]);
+    runManualRefresh(
+      [reviewQuery.refresh, mineQuery.refresh, mentionsQuery.refresh],
+      "both queues",
+    );
+  }, [runManualRefresh, reviewQuery.refresh, mineQuery.refresh, mentionsQuery.refresh]);
 
   // The `r` shortcut refreshes the column that owns the keyboard, not both.
   const refreshActive = useCallback(() => {
@@ -539,6 +630,28 @@ export function Dashboard({ settings, onChange, theme, onToggleTheme, onSignOut 
               Hidden
             </span>
           )}
+          <button
+            type="button"
+            className={`btn btn-sm mentions-toggle ${unreadMentionCount > 0 ? "has-unread" : "btn-ghost"}`}
+            aria-expanded={showMentions}
+            aria-controls="mentions-panel"
+            onClick={() => setShowMentions((open) => !open)}
+            title={
+              unreadMentionCount > 0
+                ? `${unreadMentionCount} unread ${unreadMentionCount === 1 ? "mention" : "mentions"}`
+                : "Mentions"
+            }
+            data-testid="mentions-toggle"
+          >
+            <span aria-hidden="true">@</span>
+            <span className="mentions-toggle-label">Mentions</span>
+            {unreadMentionCount > 0 ? (
+              <span className="badge badge-sm mention-pill" data-testid="mentions-badge">
+                {unreadMentionCount}
+                <span className="sr-only"> unread</span>
+              </span>
+            ) : null}
+          </button>
           <ThemeToggle theme={theme} onToggle={onToggleTheme} />
           <button
             type="button"
@@ -580,6 +693,18 @@ export function Dashboard({ settings, onChange, theme, onToggleTheme, onSignOut 
 
       <main className="content" aria-busy={manualRefreshing || undefined}>
         <GithubStatusBanner status={githubStatus} />
+        {showMentions ? (
+          <MentionsPanel
+            mentions={mentions}
+            unread={unreadMentionIds}
+            loading={mentionsQuery.loading || (!mentionsQuery.data && !mentionsQuery.error)}
+            error={mentionsQuery.error}
+            stale={mentionsQuery.stale}
+            onOpen={onOpenMention}
+            onMarkAllRead={onMarkAllMentionsRead}
+            onClose={() => setShowMentions(false)}
+          />
+        ) : null}
         <ListToolbar
           filters={filters}
           onFiltersChange={setFilters}
