@@ -148,20 +148,6 @@ describe("merge readiness on my pull requests", () => {
     expect(badge).toHaveTextContent("1 ready");
   });
 
-  it("puts the ready count on the browser tab title and favicon", async () => {
-    const { unmount } = render(<App />);
-    await screen.findByTestId("mine-ready-count");
-
-    await waitFor(() => expect(document.title).toBe("(1 ready) Review Radar · review-radar"));
-    const icon = document.getElementById("review-radar-favicon") as HTMLLinkElement;
-    expect(icon.rel).toBe("icon");
-    expect(decodeURIComponent(icon.href)).toContain(">1</text>");
-
-    unmount();
-    expect(document.title).toBe("Review Radar · review-radar");
-    expect(decodeURIComponent(icon.href)).not.toContain("<text");
-  });
-
   it("filters the queue down to pull requests that are ready", async () => {
     render(<App />);
     await openMine();

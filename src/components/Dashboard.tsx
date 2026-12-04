@@ -3,7 +3,8 @@ import { useCachedQuery } from "../hooks/useCachedQuery";
 import { useGithubStatus } from "../hooks/useGithubStatus";
 import { useMediaQuery } from "../hooks/useMediaQuery";
 import { useMergeStatuses } from "../hooks/useMergeStatuses";
-import { useTabBadge } from "../hooks/useTabBadge";
+import { useReadyNotifications } from "../hooks/useReadyNotifications";
+import { notificationSupport, type NotificationSupport } from "../lib/readyNotifications";
 import { usePaginatedList } from "../hooks/usePaginatedList";
 import { cacheStats, clearCache, pruneCacheIfDue, type CacheStats } from "../lib/cache";
 import { queryFor, variablesFor, withMergeStatuses } from "../lib/queries";
@@ -229,7 +230,8 @@ export function Dashboard({ settings, onChange, theme, onToggleTheme, onSignOut 
     query: queryFor("mine"),
     variables: variablesFor("mine"),
     refreshSeconds: settings.refreshSeconds,
-    active: tab === "mine",
+    // Ready-to-merge notifications need this list fresh whichever view is open.
+    active: tab === "mine" || settings.notifyReady,
   });
 
   // Mentions are polled whichever view is open: the header badge is how the
@@ -372,7 +374,12 @@ export function Dashboard({ settings, onChange, theme, onToggleTheme, onSignOut 
   const mineSettling = mineQuery.refreshing || mergeStatusPending;
 
   const mineReadyCount = useMemo(() => countMergeReadiness(mineItems).ready, [mineItems]);
-  useTabBadge(mineReadyCount);
+  useReadyNotifications({
+    items: mineItems,
+    settled: Boolean(mineQuery.data) && !mineSettling,
+    enabled: settings.notifyReady,
+    resetKey: settings.token,
+  });
 
   // Start the activity clock the first time the dashboard has data. This is
   // deliberately not a per-PR mark: replacing the token clears last-seen marks,
@@ -759,6 +766,7 @@ export function Dashboard({ settings, onChange, theme, onToggleTheme, onSignOut 
               onRefreshChange={(refreshSeconds) => onChange({ ...settings, refreshSeconds })}
               onThemeChange={(nextTheme) => onChange({ ...settings, theme: nextTheme })}
               onCheckStatusChange={(checkGithubStatus) => onChange({ ...settings, checkGithubStatus })}
+              onNotifyReadyChange={(notifyReady) => onChange({ ...settings, notifyReady })}
               onClearCache={() => void clearLocalCache()}
               onSignOut={signOut}
             />
@@ -817,6 +825,7 @@ function SettingsForm({
   onRefreshChange,
   onThemeChange,
   onCheckStatusChange,
+  onNotifyReadyChange,
   onClearCache,
   onSignOut,
 }: {
@@ -826,10 +835,28 @@ function SettingsForm({
   onRefreshChange: (seconds: number) => void;
   onThemeChange: (theme: ThemePreference) => void;
   onCheckStatusChange: (enabled: boolean) => void;
+  onNotifyReadyChange: (enabled: boolean) => void;
   onClearCache: () => void;
   onSignOut: () => void;
 }) {
   const [token, setToken] = useState("");
+  const [permission, setPermission] = useState<NotificationSupport>(() => notificationSupport());
+  const toggleNotifyReady = async (enabled: boolean): Promise<void> => {
+    if (!enabled) {
+      onNotifyReadyChange(false);
+      return;
+    }
+    let next = notificationSupport();
+    if (next === "default") {
+      try {
+        next = await Notification.requestPermission();
+      } catch {
+        next = notificationSupport();
+      }
+    }
+    setPermission(next);
+    onNotifyReadyChange(next === "granted");
+  };
   return (
     <div className="settings-form">
       <label className="label" htmlFor="new-token">
@@ -901,6 +928,27 @@ function SettingsForm({
       <p id="check-github-status-help" className="hint">
         Reads githubstatus.com after each refresh and shows a banner during an outage. No token
         or cookie is sent there.
+      </p>
+
+      <label className="label cursor-pointer justify-start gap-2" htmlFor="notify-ready">
+        <input
+          id="notify-ready"
+          type="checkbox"
+          className="checkbox checkbox-sm"
+          checked={settings.notifyReady && permission === "granted"}
+          disabled={permission === "unsupported" || permission === "denied"}
+          onChange={(event) => void toggleNotifyReady(event.target.checked)}
+          data-testid="notify-ready"
+          aria-describedby="notify-ready-help"
+        />
+        Notify me when my pull requests are ready to merge
+      </label>
+      <p id="notify-ready-help" className="hint" data-testid="notify-ready-help">
+        {permission === "unsupported"
+          ? "This browser does not support desktop notifications."
+          : permission === "denied"
+            ? "Notifications are blocked for this site. Allow them in the browser's site settings, then reopen Settings."
+            : "Shows a desktop notification while this tab is open in the background. While the tab is hidden, my pull requests refresh at most every 5 minutes."}
       </p>
 
       <p className="hint" data-testid="cache-stats">

@@ -179,7 +179,10 @@ support 200% zoom and reflow, and honor reduced motion.
 4. **Derive, don't trust.** Approval counts, latest-review state, CI rollup and
    "new since last seen" are pure functions in `normalize.ts`, tested directly.
 5. **Poll politely.** Respect `document.hidden`, `rateLimit.remaining`, reset
-   time, and exponential backoff. Never tight-loop on errors.
+   time, and exponential backoff. Never tight-loop on errors. A hidden tab
+   slows to `HIDDEN_REFRESH_MS` (5 minutes, or the chosen interval if longer)
+   rather than stopping, so opt-in ready-to-merge notifications can fire; with
+   notifications on, "My pull requests" polls whichever view is open.
 6. **The token never leaves the browser.** It lives in `localStorage` and is sent
    only to the configured GitHub GraphQL host in the `Authorization` header. No
    cookie, URL, `sessionStorage`, log, analytics event or third-party request.
