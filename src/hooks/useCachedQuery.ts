@@ -35,6 +35,12 @@ interface Options {
 
 const MIN_REFRESH_MS = 15_000;
 const MAX_BACKOFF_MS = 5 * 60_000;
+/**
+ * A background tab keeps polling, slowly, so the tab badge and ready-to-merge
+ * notifications can change while the viewer is elsewhere. Returning to the tab
+ * still refreshes at once.
+ */
+export const HIDDEN_REFRESH_MS = 5 * 60_000;
 
 /**
  * Cache-first query with stale-while-revalidate.
@@ -149,8 +155,9 @@ export function useCachedQuery<T>(options: Options): CachedQueryState<T> {
     if (!enabled || !token || !active) return;
     const schedule = (): void => {
       if (timer.current) clearTimeout(timer.current);
-      if (typeof document !== "undefined" && document.hidden) return;
-      const base = Math.max(MIN_REFRESH_MS, refreshSeconds * 1000);
+      const hidden = typeof document !== "undefined" && document.hidden;
+      const visibleBase = Math.max(MIN_REFRESH_MS, refreshSeconds * 1000);
+      const base = hidden ? Math.max(HIDDEN_REFRESH_MS, visibleBase) : visibleBase;
       const backoff = failures.current > 0 ? Math.min(base * 2 ** failures.current, MAX_BACKOFF_MS) : base;
       const limited =
         rateLimit && rateLimit.remaining === 0 && rateLimit.resetAt
