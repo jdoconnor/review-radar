@@ -131,6 +131,10 @@ export function useAnimatedList<T>(
  * transitioned home, so a poll that re-sorts the queue — or a departure that
  * pulls the rows below it up — reads as gliding instead of teleporting.
  * Entering rows are skipped; they have their own animation.
+ *
+ * Tops are measured relative to the container, not the viewport: otherwise any
+ * render after a scroll (hovering the list re-renders it) saw every row "move"
+ * by the scroll distance and slid them all back, so the cards jumped.
  */
 export function useFlipAnimation(containerRef: RefObject<HTMLElement | null>): void {
   const prevTops = useRef<ReadonlyMap<string, number>>(new Map());
@@ -140,10 +144,11 @@ export function useFlipAnimation(containerRef: RefObject<HTMLElement | null>): v
     if (!root) return;
     const next = new Map<string, number>();
     const reduced = prefersReducedMotion();
+    const originTop = root.getBoundingClientRect().top;
     root.querySelectorAll<HTMLElement>("[data-flip-key]").forEach((el) => {
       const key = el.dataset.flipKey;
       if (!key) return;
-      const top = el.getBoundingClientRect().top;
+      const top = el.getBoundingClientRect().top - originTop;
       next.set(key, top);
       const prevTop = prevTops.current.get(key);
       if (reduced || prevTop === undefined || el.dataset.phase !== "stay") return;

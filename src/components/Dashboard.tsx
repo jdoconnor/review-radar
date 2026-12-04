@@ -89,7 +89,7 @@ export function Dashboard({ settings, onChange, theme, onToggleTheme, onSignOut 
   //
   // Nothing may be written until this read finishes. The first render still
   // holds the defaults, so an eager write would replace the saved hash with
-  // "oldest" (the review queue default) before it could be read back.
+  // "newest" (the queue default) before it could be read back.
   useEffect(() => {
     if (typeof window === "undefined") {
       setHydrated(true);

@@ -92,7 +92,8 @@ beforeEach(async () => {
   localStorage.clear();
   sessionStorage.clear();
   localStorage.setItem("review-radar.token", "test-token");
-  window.location.hash = "";
+  // These scenarios are written against the oldest-first order.
+  window.location.hash = "#/t:review/s:oldest";
   nodes = [OLDER, NEWER];
 });
 

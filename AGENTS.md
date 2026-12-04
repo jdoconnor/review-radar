@@ -8,7 +8,7 @@ dashboard**, and its work queue is **GitHub issues**, not Markdown spec files.
 Two views, both optimized for speed and low API spend:
 
 1. **Needs my review** — open PRs where GitHub says a review is requested from
-   me, oldest first, with CI, draft, team-review and conflict state.
+   me, most recently updated first, with CI, draft, team-review and conflict state.
 2. **My pull requests** — open PRs I authored or was assigned, with approval
    count, changes requested, CI state, merge conflicts, and comments/reviews
    since I last marked the PR seen.

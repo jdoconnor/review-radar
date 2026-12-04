@@ -5,7 +5,7 @@ Heads up: most of this is AI slop. I'm using this as a pilot to see how the soft
 A cache-first GitHub review dashboard. Two questions, one screen:
 
 - **Needs my review** — open pull requests with an outstanding review request
-  from me, oldest first, with whether you or someone else approved, CI, draft,
+  from me, most recently updated first, with whether you or someone else approved, CI, draft,
   team and conflict state.
 - **My pull requests** — open PRs I authored or was assigned, with whether you or
   someone else approved, changes requested, CI state, merge conflicts, and
