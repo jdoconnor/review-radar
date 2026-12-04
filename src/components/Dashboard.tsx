@@ -3,6 +3,7 @@ import { useCachedQuery } from "../hooks/useCachedQuery";
 import { useGithubStatus } from "../hooks/useGithubStatus";
 import { useMediaQuery } from "../hooks/useMediaQuery";
 import { useMergeStatuses } from "../hooks/useMergeStatuses";
+import { useTabBadge } from "../hooks/useTabBadge";
 import { usePaginatedList } from "../hooks/usePaginatedList";
 import { cacheStats, clearCache, pruneCacheIfDue, type CacheStats } from "../lib/cache";
 import { queryFor, variablesFor, withMergeStatuses } from "../lib/queries";
@@ -371,6 +372,7 @@ export function Dashboard({ settings, onChange, theme, onToggleTheme, onSignOut 
   const mineSettling = mineQuery.refreshing || mergeStatusPending;
 
   const mineReadyCount = useMemo(() => countMergeReadiness(mineItems).ready, [mineItems]);
+  useTabBadge(mineReadyCount);
 
   // Start the activity clock the first time the dashboard has data. This is
   // deliberately not a per-PR mark: replacing the token clears last-seen marks,
