@@ -71,12 +71,12 @@ describe("sort order", () => {
     render(<App />);
 
     await screen.findByText("Needs your review");
-    expect(sortSelect().value).toBe("oldest");
+    expect(sortSelect().value).toBe("newest");
     expect(within(sortSelect()).queryByRole("option", { name: "Default order" })).not.toBeInTheDocument();
     expect(within(sortSelect()).getAllByRole("option").map((option) => option.textContent)).toEqual([
+      "Recently updated",
       "Needs attention",
       "Oldest first",
-      "Recently updated",
     ]);
   });
 
@@ -85,17 +85,17 @@ describe("sort order", () => {
     render(<App />);
 
     await screen.findByText("Needs your review");
-    await userEvent.selectOptions(sortSelect(), "newest");
-    expect(sortSelect().value).toBe("newest");
+    await userEvent.selectOptions(sortSelect(), "oldest");
+    expect(sortSelect().value).toBe("oldest");
 
     await userEvent.click(screen.getByTestId("tab-mine"));
     await screen.findByText("My open pull request");
-    expect(sortSelect().value).toBe("newest");
+    expect(sortSelect().value).toBe("oldest");
   });
 
   it("no longer treats the old default value as a real order", () => {
     expect(isSortOrder("default")).toBe(false);
     expect(isSortOrder("oldest")).toBe(true);
-    expect(DEFAULT_SORT).toEqual({ review: "oldest", mine: "attention" });
+    expect(DEFAULT_SORT).toEqual({ review: "newest", mine: "newest" });
   });
 });
