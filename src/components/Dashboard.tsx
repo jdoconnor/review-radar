@@ -68,7 +68,6 @@ export function Dashboard({ settings, onChange, theme, onToggleTheme, onSignOut 
   const [tab, setTab] = useState<Settings["defaultTab"]>(settings.defaultTab);
   const [seenVersion, setSeenVersion] = useState(0);
   const [showSettings, setShowSettings] = useState(false);
-  const [showMentions, setShowMentions] = useState(false);
   const [cacheInfo, setCacheInfo] = useState<CacheStats | null>(null);
   const [online, setOnline] = useState(typeof navigator === "undefined" ? true : navigator.onLine);
   const [documentHidden, setDocumentHidden] = useState(typeof document === "undefined" ? true : document.hidden);
@@ -633,9 +632,13 @@ export function Dashboard({ settings, onChange, theme, onToggleTheme, onSignOut 
           <button
             type="button"
             className={`btn btn-sm mentions-toggle ${unreadMentionCount > 0 ? "has-unread" : "btn-ghost"}`}
-            aria-expanded={showMentions}
             aria-controls="mentions-panel"
-            onClick={() => setShowMentions((open) => !open)}
+            onClick={() => {
+              // The panel is always open; the button jumps to it.
+              const panel = document.getElementById("mentions-panel");
+              panel?.scrollIntoView?.({ block: "nearest" });
+              panel?.focus({ preventScroll: true });
+            }}
             title={
               unreadMentionCount > 0
                 ? `${unreadMentionCount} unread ${unreadMentionCount === 1 ? "mention" : "mentions"}`
@@ -693,18 +696,15 @@ export function Dashboard({ settings, onChange, theme, onToggleTheme, onSignOut 
 
       <main className="content" aria-busy={manualRefreshing || undefined}>
         <GithubStatusBanner status={githubStatus} />
-        {showMentions ? (
-          <MentionsPanel
-            mentions={mentions}
-            unread={unreadMentionIds}
-            loading={mentionsQuery.loading || (!mentionsQuery.data && !mentionsQuery.error)}
-            error={mentionsQuery.error}
-            stale={mentionsQuery.stale}
-            onOpen={onOpenMention}
-            onMarkAllRead={onMarkAllMentionsRead}
-            onClose={() => setShowMentions(false)}
-          />
-        ) : null}
+        <MentionsPanel
+          mentions={mentions}
+          unread={unreadMentionIds}
+          loading={mentionsQuery.loading || (!mentionsQuery.data && !mentionsQuery.error)}
+          error={mentionsQuery.error}
+          stale={mentionsQuery.stale}
+          onOpen={onOpenMention}
+          onMarkAllRead={onMarkAllMentionsRead}
+        />
         <ListToolbar
           filters={filters}
           onFiltersChange={setFilters}

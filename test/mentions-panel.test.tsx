@@ -94,19 +94,19 @@ afterEach(() => {
 });
 
 describe("mentions", () => {
-  it("counts unread mentions in the header and lists them in a panel", async () => {
+  it("counts unread mentions in the header and lists them in an always-open panel", async () => {
     stubFetch();
     render(<App />);
 
     const badge = await screen.findByTestId("mentions-badge");
     expect(badge).toHaveTextContent("2");
 
-    const toggle = screen.getByTestId("mentions-toggle");
-    expect(toggle).toHaveAttribute("aria-expanded", "false");
-    await userEvent.click(toggle);
-    expect(toggle).toHaveAttribute("aria-expanded", "true");
-
     const panel = screen.getByTestId("mentions-panel");
+    expect(within(panel).queryByRole("button", { name: "Close mentions" })).not.toBeInTheDocument();
+
+    await userEvent.click(screen.getByTestId("mentions-toggle"));
+    expect(screen.getByTestId("mentions-panel")).toBe(panel);
+    expect(panel).toHaveFocus();
     const items = within(panel).getAllByTestId("mention");
     expect(items).toHaveLength(2);
     expect(within(panel).getByText("@bob")).toBeInTheDocument();
@@ -135,7 +135,6 @@ describe("mentions", () => {
     stubFetch();
     render(<App />);
     await screen.findByTestId("mentions-badge");
-    await userEvent.click(screen.getByTestId("mentions-toggle"));
 
     const panel = screen.getByTestId("mentions-panel");
     const first = within(panel).getAllByTestId("mention")[0]!;

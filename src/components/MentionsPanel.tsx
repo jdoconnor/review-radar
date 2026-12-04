@@ -10,13 +10,13 @@ interface Props {
   stale: boolean;
   onOpen: (mention: Mention) => void;
   onMarkAllRead: () => void;
-  onClose: () => void;
 }
 
 /**
  * The mentions inbox. Mentions are events, not standing state like a review
  * request, so they read as a short newest-first feed — who, where, a line of
  * what they said — with unread ones highlighted. Opening one marks it read.
+ * It is always open above the queues; there is no way to close it.
  */
 export function MentionsPanel({
   mentions,
@@ -26,7 +26,6 @@ export function MentionsPanel({
   stale,
   onOpen,
   onMarkAllRead,
-  onClose,
 }: Props) {
   const unreadCount = mentions.filter((mention) => unread.has(mention.id)).length;
   return (
@@ -35,6 +34,7 @@ export function MentionsPanel({
       className="card card-border mentions-panel"
       aria-labelledby="mentions-title"
       data-testid="mentions-panel"
+      tabIndex={-1}
     >
       <div className="mentions-head">
         <h2 id="mentions-title">Mentions</h2>
@@ -52,14 +52,6 @@ export function MentionsPanel({
               Mark all read
             </button>
           ) : null}
-          <button
-            type="button"
-            className="btn btn-xs btn-circle btn-ghost"
-            aria-label="Close mentions"
-            onClick={onClose}
-          >
-            ×
-          </button>
         </div>
       </div>
 
