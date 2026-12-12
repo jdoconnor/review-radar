@@ -15,6 +15,7 @@ import {
   lastSeenFor,
   baselineFor,
   ensureBaseline,
+  parseBotLogins,
 } from "../lib/settings";
 import {
   MENTIONS_QUERY,
@@ -335,6 +336,7 @@ export function Dashboard({ settings, onChange, theme, onToggleTheme, onSignOut 
       return {
         ...toSummary(pr, {
           lastSeenAt: null,
+          botLogins: settings.botLogins,
           reviewRequestedFromMe: true,
           viewerLogin,
           stackedOn: parents.get(key) ?? null,
@@ -342,7 +344,14 @@ export function Dashboard({ settings, onChange, theme, onToggleTheme, onSignOut 
         unreadMentions: unreadMentionsBySubject.get(key) ?? 0,
       };
     });
-  }, [reviewPages.nodes, seenVersion, viewerLogin, mergeStatusesById, unreadMentionsBySubject]);
+  }, [
+    reviewPages.nodes,
+    seenVersion,
+    viewerLogin,
+    mergeStatusesById,
+    unreadMentionsBySubject,
+    settings.botLogins,
+  ]);
 
   const mineItems = useMemo(() => {
     void seenVersion;
@@ -358,6 +367,7 @@ export function Dashboard({ settings, onChange, theme, onToggleTheme, onSignOut 
       return {
         ...toSummary(pr, {
           lastSeenAt: lastSeenFor(key) ?? baseline,
+          botLogins: settings.botLogins,
           reviewRequestedFromMe: false,
           viewerLogin,
           stackedOn: parents.get(key) ?? null,
@@ -365,7 +375,14 @@ export function Dashboard({ settings, onChange, theme, onToggleTheme, onSignOut 
         unreadMentions: unreadMentionsBySubject.get(key) ?? 0,
       };
     });
-  }, [minePages.nodes, seenVersion, viewerLogin, mergeStatusesById, unreadMentionsBySubject]);
+  }, [
+    minePages.nodes,
+    seenVersion,
+    viewerLogin,
+    mergeStatusesById,
+    unreadMentionsBySubject,
+    settings.botLogins,
+  ]);
 
   // A fetch lands in pieces: the list first, then each merge-status batch. The
   // lists hold their row order until every piece is in, so a refresh re-sorts
@@ -767,6 +784,7 @@ export function Dashboard({ settings, onChange, theme, onToggleTheme, onSignOut 
               onThemeChange={(nextTheme) => onChange({ ...settings, theme: nextTheme })}
               onCheckStatusChange={(checkGithubStatus) => onChange({ ...settings, checkGithubStatus })}
               onNotifyReadyChange={(notifyReady) => onChange({ ...settings, notifyReady })}
+              onBotLoginsChange={(botLogins) => onChange({ ...settings, botLogins })}
               onClearCache={() => void clearLocalCache()}
               onSignOut={signOut}
             />
@@ -826,6 +844,7 @@ function SettingsForm({
   onThemeChange,
   onCheckStatusChange,
   onNotifyReadyChange,
+  onBotLoginsChange,
   onClearCache,
   onSignOut,
 }: {
@@ -836,10 +855,19 @@ function SettingsForm({
   onThemeChange: (theme: ThemePreference) => void;
   onCheckStatusChange: (enabled: boolean) => void;
   onNotifyReadyChange: (enabled: boolean) => void;
+  onBotLoginsChange: (logins: string[]) => void;
   onClearCache: () => void;
   onSignOut: () => void;
 }) {
   const [token, setToken] = useState("");
+  // Typed text is kept as-is while editing and parsed when the field loses
+  // focus, so a half-typed "foo," is not rewritten under the cursor.
+  const [botDraft, setBotDraft] = useState(() => (settings.botLogins ?? []).join(", "));
+  const commitBotLogins = (): void => {
+    const next = parseBotLogins(botDraft);
+    setBotDraft(next.join(", "));
+    onBotLoginsChange(next);
+  };
   const [permission, setPermission] = useState<NotificationSupport>(() => notificationSupport());
   const toggleNotifyReady = async (enabled: boolean): Promise<void> => {
     if (!enabled) {
@@ -949,6 +977,29 @@ function SettingsForm({
           : permission === "denied"
             ? "Notifications are blocked for this site. Allow them in the browser's site settings, then reopen Settings."
             : "Shows a desktop notification while this tab is open in the background. While the tab is hidden, my pull requests refresh at most every 5 minutes."}
+      </p>
+
+      <label className="label" htmlFor="bot-logins">
+        Treat these accounts as bots
+      </label>
+      <input
+        id="bot-logins"
+        className="input w-full"
+        type="text"
+        value={botDraft}
+        onChange={(event) => setBotDraft(event.target.value)}
+        onBlur={commitBotLogins}
+        onKeyDown={(event) => {
+          if (event.key === "Enter") commitBotLogins();
+        }}
+        spellCheck={false}
+        autoComplete="off"
+        data-testid="bot-logins"
+        aria-describedby="bot-logins-help"
+      />
+      <p id="bot-logins-help" className="hint">
+        Logins separated by commas. GitHub Apps are recognised on their own; list machine-user
+        accounts here so their change requests show as a bot&rsquo;s, not a person&rsquo;s.
       </p>
 
       <p className="hint" data-testid="cache-stats">
