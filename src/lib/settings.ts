@@ -11,6 +11,30 @@ export interface Settings {
   /** Opt-in: desktop notification when one of my pull requests becomes ready
    * to merge. Needs the browser's notification permission as well. */
   notifyReady: boolean;
+  /**
+   * Logins to treat as bots even though GitHub reports them as people. Machine
+   * user accounts (a regular account driven by automation) come back from
+   * GraphQL as `User`, so only this list can mark them. Lowercase, no `@`.
+   * Optional so older callers that build a Settings literal keep compiling;
+   * a missing list means the defaults.
+   */
+  botLogins?: string[];
+}
+
+/** Machine users seen in this team's reviews; used until the list is edited. */
+export const DEFAULT_BOT_LOGINS: readonly string[] = ["securitypal-eng", "securitypal-eng-review"];
+
+/**
+ * Parse a free-form list of logins: commas or whitespace between them, an
+ * optional leading `@`, any case. Duplicates and blanks are dropped.
+ */
+export function parseBotLogins(raw: string): string[] {
+  const seen = new Set<string>();
+  for (const part of raw.split(/[\s,]+/)) {
+    const login = part.trim().replace(/^@/, "").toLowerCase();
+    if (login) seen.add(login);
+  }
+  return [...seen];
 }
 
 const TOKEN_KEY = "review-radar.token";
@@ -21,6 +45,7 @@ const STATUS_KEY = "review-radar.check-github-status";
 const NOTIFY_READY_KEY = "review-radar.notify-ready";
 const LAST_SEEN_KEY = "review-radar.last-seen";
 const BASELINE_KEY = "review-radar.activity-baseline";
+const BOT_LOGINS_KEY = "review-radar.bot-logins";
 
 function storage(): Storage | null {
   try {
@@ -58,6 +83,9 @@ export function loadSettings(): Settings {
   const refresh = Number(read(REFRESH_KEY));
   const tab = read(TAB_KEY);
   const theme = read(THEME_KEY);
+  // Unset means "never edited", which gets the defaults. An empty string is a
+  // deliberate empty list and stays empty.
+  const botLogins = read(BOT_LOGINS_KEY);
   return {
     token: read(TOKEN_KEY) ?? "",
     refreshSeconds: Number.isFinite(refresh) && refresh >= 15 ? refresh : 60,
@@ -65,6 +93,7 @@ export function loadSettings(): Settings {
     theme: theme === "light" || theme === "dark" ? theme : "system",
     checkGithubStatus: read(STATUS_KEY) === "1",
     notifyReady: read(NOTIFY_READY_KEY) === "1",
+    botLogins: botLogins === null ? [...DEFAULT_BOT_LOGINS] : parseBotLogins(botLogins),
   };
 }
 
@@ -76,6 +105,7 @@ export function saveSettings(settings: Settings): void {
   write(THEME_KEY, settings.theme);
   write(STATUS_KEY, settings.checkGithubStatus ? "1" : "0");
   write(NOTIFY_READY_KEY, settings.notifyReady ? "1" : "0");
+  if (settings.botLogins) write(BOT_LOGINS_KEY, settings.botLogins.join(","));
 }
 
 export function clearToken(): void {

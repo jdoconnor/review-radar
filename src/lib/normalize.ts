@@ -64,14 +64,26 @@ export function summarizeChecks(pr: PullRequestNode): CheckSummary {
 }
 
 /**
- * True when a review author is a bot (a GitHub App) rather than a person.
- * GraphQL says so with `__typename: "Bot"`; a cached response from before the
- * query asked for it falls back to the REST-style `[bot]` login suffix.
+ * True when a review author is a bot rather than a person.
+ *
+ * 1. A login in `botLogins` is a bot. This is the only way to catch a machine
+ *    user: a regular GitHub account driven by automation, which GraphQL
+ *    reports as `User`.
+ * 2. Otherwise GraphQL's `__typename: "Bot"` marks a GitHub App.
+ * 3. A cached response from before the query asked for `__typename` falls
+ *    back to the REST-style `[bot]` login suffix.
  */
-export function isBotAuthor(author: ReviewNode["author"]): boolean {
+export function isBotAuthor(
+  author: ReviewNode["author"],
+  botLogins: Iterable<string> = [],
+): boolean {
   if (!author) return false;
+  const login = author.login.trim().toLowerCase();
+  for (const bot of botLogins) {
+    if (bot.trim().replace(/^@/, "").toLowerCase() === login) return true;
+  }
   if (author.__typename) return author.__typename === "Bot";
-  return /\[bot\]$/i.test(author.login);
+  return /\[bot\]$/i.test(login);
 }
 
 /** Latest decisive review per author, people and bots alike. A later comment does not revoke an approval or change request. */
@@ -103,12 +115,15 @@ export function changesRequestedCount(reviews: ReviewNode[]): number {
  * Who is asking for changes, split by people and bots. Each list holds the
  * logins whose latest decisive review is CHANGES_REQUESTED.
  */
-export function changeRequestsByKind(reviews: ReviewNode[]): { humans: string[]; bots: string[] } {
+export function changeRequestsByKind(
+  reviews: ReviewNode[],
+  botLogins: readonly string[] = [],
+): { humans: string[]; bots: string[] } {
   const humans: string[] = [];
   const bots: string[] = [];
   for (const review of latestReviews(reviews)) {
     if (review.state !== "CHANGES_REQUESTED" || !review.author) continue;
-    (isBotAuthor(review.author) ? bots : humans).push(review.author.login);
+    (isBotAuthor(review.author, botLogins) ? bots : humans).push(review.author.login);
   }
   return { humans, bots };
 }
@@ -566,6 +581,8 @@ export function toSummary(
     viewerLogin?: string | null;
     /** The pull request this one is stacked on, when it could be identified. */
     stackedOn?: StackedOnNode | null;
+    /** Extra logins to treat as bots; see `isBotAuthor`. */
+    botLogins?: readonly string[];
   },
 ): PullRequestSummary {
   const key = pullRequestKey(pr);
@@ -579,7 +596,7 @@ export function toSummary(
   const approvalsByOthers = viewerLogin
     ? approvals.filter((review) => review.author?.login !== viewerLogin).length
     : approvals.length;
-  const changeRequests = changeRequestsByKind(reviews);
+  const changeRequests = changeRequestsByKind(reviews, options.botLogins);
   const changesRequested = changeRequests.humans.length;
   const botChangesRequested = changeRequests.bots.length;
   const checks = summarizeChecks(pr);
