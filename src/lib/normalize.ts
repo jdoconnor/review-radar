@@ -63,7 +63,18 @@ export function summarizeChecks(pr: PullRequestNode): CheckSummary {
   return { state, total, failing, pending };
 }
 
-/** Latest decisive review per human author. A later comment does not revoke an approval or change request. */
+/**
+ * True when a review author is a bot (a GitHub App) rather than a person.
+ * GraphQL says so with `__typename: "Bot"`; a cached response from before the
+ * query asked for it falls back to the REST-style `[bot]` login suffix.
+ */
+export function isBotAuthor(author: ReviewNode["author"]): boolean {
+  if (!author) return false;
+  if (author.__typename) return author.__typename === "Bot";
+  return /\[bot\]$/i.test(author.login);
+}
+
+/** Latest decisive review per author, people and bots alike. A later comment does not revoke an approval or change request. */
 export function latestReviews(reviews: ReviewNode[]): ReviewNode[] {
   const byAuthor = new Map<string, ReviewNode>();
   for (const review of reviews) {
@@ -86,6 +97,20 @@ export function approvalCount(reviews: ReviewNode[]): number {
 
 export function changesRequestedCount(reviews: ReviewNode[]): number {
   return latestReviews(reviews).filter((review) => review.state === "CHANGES_REQUESTED").length;
+}
+
+/**
+ * Who is asking for changes, split by people and bots. Each list holds the
+ * logins whose latest decisive review is CHANGES_REQUESTED.
+ */
+export function changeRequestsByKind(reviews: ReviewNode[]): { humans: string[]; bots: string[] } {
+  const humans: string[] = [];
+  const bots: string[] = [];
+  for (const review of latestReviews(reviews)) {
+    if (review.state !== "CHANGES_REQUESTED" || !review.author) continue;
+    (isBotAuthor(review.author) ? bots : humans).push(review.author.login);
+  }
+  return { humans, bots };
 }
 
 /**
@@ -406,6 +431,7 @@ const MERGE_BLOCKER_LABELS: Record<MergeBlocker, string> = {
   draft: "Draft",
   conflicts: "Merge conflicts",
   "changes-requested": "Changes requested",
+  "bot-changes-requested": "Bot requested changes",
   "ci-failing": "CI failing",
   "ci-running": "CI running",
   "review-required": "Review required",
@@ -422,6 +448,7 @@ type ReadinessInput = Pick<
   | "baseRefName"
   | "approvals"
   | "changesRequested"
+  | "botChangesRequested"
   | "pendingReviewRequests"
   | "reviewersKnown"
   | "checks"
@@ -463,6 +490,11 @@ export function mergeReadiness(pr: ReadinessInput): MergeReadiness {
   if (isStackedBase(pr.baseRefName)) blockers.push("stacked");
   if (pr.mergeable === "CONFLICTING") blockers.push("conflicts");
   if (pr.changesRequested > 0) blockers.push("changes-requested");
+  // A bot's change request is automated feedback (a linter, a security
+  // scanner, an AI reviewer). It is listed after a person's so the headline
+  // reason is the human one, but it still blocks: it sits on the pull request
+  // until it is addressed or dismissed.
+  if ((pr.botChangesRequested ?? 0) > 0) blockers.push("bot-changes-requested");
   if (pr.checks.state === "failure") blockers.push("ci-failing");
   else if (pr.checks.state === "pending") blockers.push("ci-running");
   if (!reviewsSatisfied(pr) && pr.changesRequested === 0) {
@@ -547,7 +579,9 @@ export function toSummary(
   const approvalsByOthers = viewerLogin
     ? approvals.filter((review) => review.author?.login !== viewerLogin).length
     : approvals.length;
-  const changesRequested = latest.filter((review) => review.state === "CHANGES_REQUESTED").length;
+  const changeRequests = changeRequestsByKind(reviews);
+  const changesRequested = changeRequests.humans.length;
+  const botChangesRequested = changeRequests.bots.length;
   const checks = summarizeChecks(pr);
   const pendingReviewRequests = pr.reviewRequests?.totalCount ?? 0;
   const reviewersKnown = pr.reviewRequests != null;
@@ -562,6 +596,7 @@ export function toSummary(
     baseRefName,
     approvals: approvals.length,
     changesRequested,
+    botChangesRequested,
     pendingReviewRequests,
     reviewersKnown,
     checks,
@@ -599,6 +634,9 @@ export function toSummary(
     approvalsByOthers,
     viewerKnown: Boolean(viewerLogin),
     changesRequested,
+    botChangesRequested,
+    changeRequesters: changeRequests.humans,
+    botChangeRequesters: changeRequests.bots,
     comments: pr.comments?.totalCount ?? 0,
     newActivity: activityAfter(pr, options.lastSeenAt, viewerLogin),
     lastSeenAt: options.lastSeenAt,
@@ -611,6 +649,7 @@ export function sortForAttention(items: PullRequestSummary[]): PullRequestSummar
   const score = (pr: PullRequestSummary): number => {
     let value = 0;
     if (pr.changesRequested > 0) value += 100;
+    else if ((pr.botChangesRequested ?? 0) > 0) value += 70;
     if (pr.readiness.state === "ready") value += 90;
     if (pr.checks.state === "failure") value += 80;
     if (pr.mergeable === "CONFLICTING") value += 60;
@@ -644,7 +683,9 @@ export function filterSummaries(
   return items.filter((pr) => {
     if (filters.repo && pr.repo !== filters.repo) return false;
     if (filters.onlyFailing && pr.checks.state !== "failure") return false;
-    if (filters.onlyChanges && pr.changesRequested === 0) return false;
+    if (filters.onlyChanges && pr.changesRequested === 0 && (pr.botChangesRequested ?? 0) === 0) {
+      return false;
+    }
     if (filters.onlyNew && pr.newActivity === 0) return false;
     if (filters.onlyDirect && !pr.directReviewRequest) return false;
     if (filters.onlyTeam && pr.teamReviewRequests.length === 0) return false;

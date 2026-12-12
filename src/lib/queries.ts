@@ -66,7 +66,7 @@ const PR_FIELDS = `
     position
   }
   reviews(last: 50) {
-    nodes { id state submittedAt author { login } }
+    nodes { id state submittedAt author { __typename login } }
   }
   comments(last: 50) {
     totalCount
