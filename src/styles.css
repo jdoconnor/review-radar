@@ -652,6 +652,13 @@
     border-color: var(--red-border);
   }
 
+  /* A bot's change request: automated feedback, not a person waiting. */
+  .bot-changes {
+    color: var(--amber);
+    border-color: var(--amber-border);
+    border-style: dashed;
+  }
+
   .fresh {
     color: var(--purple);
     border-color: var(--purple-border);

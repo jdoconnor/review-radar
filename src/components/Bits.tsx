@@ -252,11 +252,43 @@ export function CheckStatus({ state, failing, total }: { state: CheckState; fail
   );
 }
 
-export function ChangesPill({ count }: { count: number }) {
+function requestersTitle(who: string, names: string[] | undefined): string | undefined {
+  if (!names || names.length === 0) return undefined;
+  return `${who} requested by ${names.map((name) => `@${name}`).join(", ")}`;
+}
+
+/** Change requests from people: someone is waiting on a reply or a fix. */
+export function ChangesPill({ count, names }: { count: number; names?: string[] }) {
   if (count <= 0) return null;
   return (
-    <span className="badge badge-sm badge-error badge-outline changes" data-testid="changes-pill">
+    <span
+      className="badge badge-sm badge-error badge-outline changes"
+      data-testid="changes-pill"
+      data-requester-kind="human"
+      title={requestersTitle("Changes", names)}
+    >
       {count} change{count === 1 ? "" : "s"} requested
+    </span>
+  );
+}
+
+/**
+ * Change requests from bots (GitHub Apps such as a linter, a security scanner
+ * or an AI reviewer). Shown apart from people's requests, in amber rather than
+ * red, because nobody is waiting on a conversation: the fix is usually to push
+ * a change that satisfies the bot or to dismiss its review.
+ */
+export function BotChangesPill({ count, names }: { count: number; names?: string[] }) {
+  if (count <= 0) return null;
+  const label = `${count} ${count === 1 ? "bot" : "bots"} requested changes`;
+  return (
+    <span
+      className="badge badge-sm badge-outline bot-changes"
+      data-testid="bot-changes-pill"
+      data-requester-kind="bot"
+      title={requestersTitle("Changes", names) ?? label}
+    >
+      {label}
     </span>
   );
 }

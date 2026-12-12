@@ -26,7 +26,12 @@ export interface ReviewNode {
   id: string;
   state: ReviewState;
   submittedAt: string | null;
-  author: { login: string } | null;
+  /**
+   * `__typename` is `Bot` for a GitHub App (Dependabot, Copilot, a lint bot)
+   * and `User` for a person. Cached responses from before it was requested
+   * omit it; see `isBotAuthor`.
+   */
+  author: { login: string; __typename?: string } | null;
 }
 
 export interface CommentNode {
@@ -197,6 +202,7 @@ export type MergeBlocker =
   | "draft"
   | "conflicts"
   | "changes-requested"
+  | "bot-changes-requested"
   | "ci-failing"
   | "ci-running"
   | "review-required"
@@ -258,7 +264,18 @@ export interface PullRequestSummary {
   approvedByViewer: boolean;
   approvalsByOthers: number;
   viewerKnown: boolean;
+  /** People (not bots) whose latest decisive review requests changes. */
   changesRequested: number;
+  /**
+   * Bots (GitHub Apps) whose latest decisive review requests changes. Kept
+   * apart from `changesRequested` because a bot's verdict is automated
+   * feedback, not a person waiting on a reply.
+   */
+  botChangesRequested?: number;
+  /** Logins behind `changesRequested`, for tooltips. */
+  changeRequesters?: string[];
+  /** Logins behind `botChangesRequested`, for tooltips. */
+  botChangeRequesters?: string[];
   comments: number;
   newActivity: number;
   lastSeenAt: number | null;

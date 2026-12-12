@@ -3,6 +3,7 @@ import type { PullRequestSummary } from "../lib/types";
 import {
   Age,
   ApprovalStatus,
+  BotChangesPill,
   ChangesPill,
   CheckStatus,
   CommentsStatus,
@@ -204,7 +205,8 @@ export function PullRequestRow({
           <DirectReviewPill viewer={viewerLogin} />
         ) : null}
         <TeamReviewPill teams={pr.teamReviewRequests} />
-        <ChangesPill count={pr.changesRequested} />
+        <ChangesPill count={pr.changesRequested} names={pr.changeRequesters} />
+        <BotChangesPill count={pr.botChangesRequested ?? 0} names={pr.botChangeRequesters} />
         <MentionPill count={pr.unreadMentions ?? 0} />
         <NewActivityPill count={pr.newActivity} />
         <span className="status-icons" data-testid="status-icons">
