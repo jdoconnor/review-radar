@@ -61,8 +61,22 @@ describe("bot login settings", () => {
   beforeEach(() => localStorage.clear());
 
   it("defaults to the securitypal machine users", () => {
-    expect(DEFAULT_BOT_LOGINS).toEqual(["securitypal-eng", "securitypal-eng-review"]);
-    expect(loadSettings().botLogins).toEqual(["securitypal-eng", "securitypal-eng-review"]);
+    const expected = ["securitypal-eng", "securitypal-eng-review", "securitypal-eng-reviewer"];
+    expect(DEFAULT_BOT_LOGINS).toEqual(expected);
+    expect(loadSettings().botLogins).toEqual(expected);
+  });
+
+  it("does not persist the defaults, so they can grow later", () => {
+    saveSettings({ ...loadSettings(), theme: "dark" });
+    expect(localStorage.getItem(KEY)).toBeNull();
+  });
+
+  it("reads a stored copy of the old defaults as unset", () => {
+    localStorage.setItem(KEY, "securitypal-eng,securitypal-eng-review");
+    expect(loadSettings().botLogins).toEqual([...DEFAULT_BOT_LOGINS]);
+    // A list the user changed is kept.
+    localStorage.setItem(KEY, "securitypal-eng");
+    expect(loadSettings().botLogins).toEqual(["securitypal-eng"]);
   });
 
   it("parses commas, spaces, @ and case, and drops duplicates", () => {
@@ -110,7 +124,7 @@ describe("bot logins in the app", () => {
 
     await userEvent.click(screen.getByTestId("open-settings"));
     const field = screen.getByLabelText("Treat these accounts as bots");
-    expect(field).toHaveValue("securitypal-eng, securitypal-eng-review");
+    expect(field).toHaveValue("securitypal-eng, securitypal-eng-review, securitypal-eng-reviewer");
     await userEvent.clear(field);
     await userEvent.type(field, "securitypal-eng{Enter}");
 

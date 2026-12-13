@@ -22,7 +22,24 @@ export interface Settings {
 }
 
 /** Machine users seen in this team's reviews; used until the list is edited. */
-export const DEFAULT_BOT_LOGINS: readonly string[] = ["securitypal-eng", "securitypal-eng-review"];
+export const DEFAULT_BOT_LOGINS: readonly string[] = [
+  "securitypal-eng",
+  "securitypal-eng-review",
+  "securitypal-eng-reviewer",
+];
+
+/**
+ * Earlier defaults. Before the list was only persisted when edited, any save
+ * wrote the defaults of the day into storage, which then hid later additions.
+ * A stored list equal to one of these was never edited, so it reads as unset.
+ */
+const SUPERSEDED_DEFAULTS: readonly (readonly string[])[] = [
+  ["securitypal-eng", "securitypal-eng-review"],
+];
+
+function sameLogins(a: readonly string[], b: readonly string[]): boolean {
+  return a.length === b.length && [...a].sort().join("\n") === [...b].sort().join("\n");
+}
 
 /**
  * Parse a free-form list of logins: commas or whitespace between them, an
@@ -79,6 +96,14 @@ function remove(key: string): void {
   }
 }
 
+function storedBotLogins(raw: string | null): string[] {
+  if (raw === null) return [...DEFAULT_BOT_LOGINS];
+  const parsed = parseBotLogins(raw);
+  return SUPERSEDED_DEFAULTS.some((old) => sameLogins(parsed, old))
+    ? [...DEFAULT_BOT_LOGINS]
+    : parsed;
+}
+
 export function loadSettings(): Settings {
   const refresh = Number(read(REFRESH_KEY));
   const tab = read(TAB_KEY);
@@ -93,7 +118,7 @@ export function loadSettings(): Settings {
     theme: theme === "light" || theme === "dark" ? theme : "system",
     checkGithubStatus: read(STATUS_KEY) === "1",
     notifyReady: read(NOTIFY_READY_KEY) === "1",
-    botLogins: botLogins === null ? [...DEFAULT_BOT_LOGINS] : parseBotLogins(botLogins),
+    botLogins: storedBotLogins(botLogins),
   };
 }
 
@@ -105,7 +130,12 @@ export function saveSettings(settings: Settings): void {
   write(THEME_KEY, settings.theme);
   write(STATUS_KEY, settings.checkGithubStatus ? "1" : "0");
   write(NOTIFY_READY_KEY, settings.notifyReady ? "1" : "0");
-  if (settings.botLogins) write(BOT_LOGINS_KEY, settings.botLogins.join(","));
+  // Only an edited list is stored; the defaults stay "unset" so they can grow.
+  if (settings.botLogins && !sameLogins(settings.botLogins, DEFAULT_BOT_LOGINS)) {
+    write(BOT_LOGINS_KEY, settings.botLogins.join(","));
+  } else {
+    remove(BOT_LOGINS_KEY);
+  }
 }
 
 export function clearToken(): void {
