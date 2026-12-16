@@ -137,6 +137,7 @@ src/
     Dashboard.tsx          tabs, polling, cache/rate-limit indicators
     PullRequestList.tsx    filters, sorting, keyboard navigation
     PullRequestRow.tsx     one PR
+    ClosedPanel.tsx        my PRs merged/closed in the last 3 days
     TokenSetup.tsx         token entry + validation
     Bits.tsx               status icons, pills, empty states, relative time
   hooks/useCachedQuery.ts  cache-first fetch + stale-while-revalidate + polling
@@ -146,6 +147,7 @@ src/
     queries.ts            GraphQL documents and search strings
     normalize.ts          pure derivations: approvals, checks, new activity
     settings.ts           token, refresh interval, last-seen map
+    closed.ts             recently closed (3 days) query + derivation
     types.ts              shared shapes
 test/                      unit + component tests
 holdouts/                  acceptance tests, read only by the evaluator

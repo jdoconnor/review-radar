@@ -17,6 +17,7 @@ import {
   ensureBaseline,
   parseBotLogins,
 } from "../lib/settings";
+import { CLOSED_QUERY, closedVariables, recentlyClosed, type ClosedPayload } from "../lib/closed";
 import {
   MENTIONS_QUERY,
   extractMentions,
@@ -41,6 +42,7 @@ import type { ResolvedTheme, ThemePreference } from "../lib/theme";
 import { loadFilterDefaults, saveFilterDefaults } from "../lib/filterDefaults";
 import { DEFAULT_SORT, EMPTY_FILTERS, isSortOrder, ListToolbar } from "./ListToolbar";
 import type { Filters, SortOrder } from "./ListToolbar";
+import { ClosedPanel } from "./ClosedPanel";
 import { MentionsPanel } from "./MentionsPanel";
 import { PullRequestList } from "./PullRequestList";
 import { ThemeToggle } from "./ThemeToggle";
@@ -259,6 +261,18 @@ export function Dashboard({ settings, onChange, theme, onToggleTheme, onSignOut 
     active: true,
   });
 
+  // Recently closed rides the same gate as mentions: one lean request that
+  // starts once the lists have loaded cleanly.
+  const closedVars = useMemo(() => closedVariables(), []);
+  const closedQuery = useCachedQuery<ClosedPayload>({
+    enabled: mentionsEnabled,
+    token: settings.token,
+    query: CLOSED_QUERY,
+    variables: closedVars,
+    refreshSeconds: settings.refreshSeconds,
+    active: true,
+  });
+
   // When enabled in Settings, every finished refresh (poll or manual) also asks githubstatus.com whether GitHub
   // itself is having a bad day, so a failing fetch can be told apart from a
   // problem on this end.
@@ -274,6 +288,10 @@ export function Dashboard({ settings, onChange, theme, onToggleTheme, onSignOut 
     mentionsQuery.data?.viewer?.login ??
     sessionViewer;
 
+  const closedItems = useMemo(
+    () => recentlyClosed(closedQuery.data),
+    [closedQuery.data, closedQuery.lastUpdated],
+  );
   const mentions = useMemo(
     () => extractMentions(mentionsQuery.data, viewerLogin),
     [mentionsQuery.data, viewerLogin],
@@ -451,10 +469,10 @@ export function Dashboard({ settings, onChange, theme, onToggleTheme, onSignOut 
 
   const refreshAll = useCallback(() => {
     runManualRefresh(
-      [reviewQuery.refresh, mineQuery.refresh, mentionsQuery.refresh],
+      [reviewQuery.refresh, mineQuery.refresh, mentionsQuery.refresh, closedQuery.refresh],
       "both queues",
     );
-  }, [runManualRefresh, reviewQuery.refresh, mineQuery.refresh, mentionsQuery.refresh]);
+  }, [runManualRefresh, reviewQuery.refresh, mineQuery.refresh, mentionsQuery.refresh, closedQuery.refresh]);
 
   // The `r` shortcut refreshes the column that owns the keyboard, not both.
   const refreshActive = useCallback(() => {
@@ -730,6 +748,13 @@ export function Dashboard({ settings, onChange, theme, onToggleTheme, onSignOut 
           stale={mentionsQuery.stale}
           onOpen={onOpenMention}
           onMarkAllRead={onMarkAllMentionsRead}
+        />
+        <ClosedPanel
+          items={closedItems}
+          loading={closedQuery.loading || (!closedQuery.data && !closedQuery.error)}
+          error={closedQuery.error}
+          stale={closedQuery.stale}
+          viewerLogin={viewerLogin}
         />
         <ListToolbar
           filters={filters}
