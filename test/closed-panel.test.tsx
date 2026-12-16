@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { render, screen, within } from "@testing-library/react";
+import { render, screen, waitFor, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
 import { App } from "../src/App";
 import { clearCache } from "../src/lib/cache";
 import { makePr } from "./fixtures";
@@ -18,14 +19,12 @@ function closedNode(over: Record<string, unknown>) {
   return {
     id: "PR_x",
     number: 7,
-    title: "Ship it",
+    title: "Not going ahead",
     url: "https://github.com/acme/app/pull/7",
-    state: "MERGED",
-    merged: true,
-    mergedAt: hoursAgo(3),
+    state: "CLOSED",
+    merged: false,
     closedAt: hoursAgo(3),
     repository: { nameWithOwner: "acme/app" },
-    mergedBy: { login: "bob" },
     ...over,
   };
 }
@@ -66,38 +65,56 @@ afterEach(() => {
 });
 
 describe("recently closed", () => {
-  it("lists my merged and closed PRs from the last 3 days, newest first", async () => {
-    stubFetch([
-      closedNode({ id: "A", number: 7, title: "Ship it" }),
-      closedNode({
-        id: "B",
-        number: 8,
-        title: "Abandoned idea",
-        url: "https://github.com/acme/app/pull/8",
-        state: "CLOSED",
-        merged: false,
-        mergedAt: null,
-        closedAt: hoursAgo(1),
-        mergedBy: null,
-      }),
-      closedNode({ id: "C", number: 9, title: "Too old", mergedAt: hoursAgo(24 * 5), closedAt: hoursAgo(24 * 5) }),
-    ]);
+  const nodes = () => [
+    closedNode({ id: "A", number: 7, title: "Not going ahead" }),
+    closedNode({
+      id: "B",
+      number: 8,
+      title: "Abandoned idea",
+      url: "https://github.com/acme/app/pull/8",
+      closedAt: hoursAgo(1),
+    }),
+    closedNode({ id: "C", number: 9, title: "Too old", closedAt: hoursAgo(24 * 5) }),
+    closedNode({ id: "D", number: 10, title: "Landed", state: "MERGED", merged: true }),
+  ];
+
+  it("lists my PRs closed without merging in the last 3 days, newest first", async () => {
+    stubFetch(nodes());
     render(<App />);
 
     const panel = await screen.findByTestId("closed-panel");
     const items = await within(panel).findAllByTestId("closed-pr");
-    expect(items).toHaveLength(2);
-    expect(items[0]).toHaveAttribute("data-outcome", "closed");
-    expect(items[1]).toHaveAttribute("data-outcome", "merged");
-    expect(within(items[1]!).getByText("by @bob")).toBeInTheDocument();
+    expect(items.map((item) => item.getAttribute("data-subject-key"))).toEqual([
+      "acme/app#8",
+      "acme/app#7",
+    ]);
     expect(within(panel).queryByText("Too old")).not.toBeInTheDocument();
+    expect(within(panel).queryByText("Landed")).not.toBeInTheDocument();
     expect(within(items[0]!).getByRole("link")).toHaveAttribute(
       "href",
       "https://github.com/acme/app/pull/8",
     );
   });
 
-  it("says so when nothing closed", async () => {
+  it("clears one at a time, and a cleared PR stays cleared", async () => {
+    stubFetch(nodes());
+    const { unmount } = render(<App />);
+    const panel = await screen.findByTestId("closed-panel");
+    await within(panel).findAllByTestId("closed-pr");
+
+    await userEvent.click(within(panel).getByRole("button", { name: "Clear acme/app#8" }));
+    await waitFor(() => expect(within(panel).getAllByTestId("closed-pr")).toHaveLength(1));
+    expect(within(panel).getByText("Not going ahead")).toBeInTheDocument();
+
+    unmount();
+    render(<App />);
+    const again = await screen.findByTestId("closed-panel");
+    await within(again).findAllByTestId("closed-pr");
+    expect(within(again).getAllByTestId("closed-pr")).toHaveLength(1);
+    expect(within(again).queryByText("Abandoned idea")).not.toBeInTheDocument();
+  });
+
+  it("says so when nothing is left", async () => {
     stubFetch([]);
     render(<App />);
     expect(await screen.findByTestId("closed-empty")).toHaveTextContent(/last 3 days/);

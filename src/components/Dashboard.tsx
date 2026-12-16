@@ -17,7 +17,15 @@ import {
   ensureBaseline,
   parseBotLogins,
 } from "../lib/settings";
-import { CLOSED_QUERY, closedVariables, recentlyClosed, type ClosedPayload } from "../lib/closed";
+import {
+  CLOSED_QUERY,
+  closedSeenKey,
+  closedVariables,
+  isClosedCleared,
+  recentlyClosed,
+  type ClosedPayload,
+  type ClosedPullRequest,
+} from "../lib/closed";
 import {
   MENTIONS_QUERY,
   extractMentions,
@@ -288,10 +296,12 @@ export function Dashboard({ settings, onChange, theme, onToggleTheme, onSignOut 
     mentionsQuery.data?.viewer?.login ??
     sessionViewer;
 
-  const closedItems = useMemo(
-    () => recentlyClosed(closedQuery.data),
-    [closedQuery.data, closedQuery.lastUpdated],
-  );
+  const closedItems = useMemo(() => {
+    void seenVersion;
+    return recentlyClosed(closedQuery.data).filter(
+      (pr) => !isClosedCleared(pr, lastSeenFor(closedSeenKey(pr))),
+    );
+  }, [closedQuery.data, closedQuery.lastUpdated, seenVersion]);
   const mentions = useMemo(
     () => extractMentions(mentionsQuery.data, viewerLogin),
     [mentionsQuery.data, viewerLogin],
@@ -439,6 +449,11 @@ export function Dashboard({ settings, onChange, theme, onToggleTheme, onSignOut 
     markSeen(key, at);
     const onSubject = mentionsRef.current.filter((mention) => mention.subjectKey === key);
     if (onSubject.length > 0) markManySeen(onSubject.map(mentionSeenKey), at);
+    setSeenVersion((value) => value + 1);
+  }, []);
+
+  const onClearClosed = useCallback((pr: ClosedPullRequest) => {
+    markSeen(closedSeenKey(pr));
     setSeenVersion((value) => value + 1);
   }, []);
 
@@ -754,7 +769,7 @@ export function Dashboard({ settings, onChange, theme, onToggleTheme, onSignOut 
           loading={closedQuery.loading || (!closedQuery.data && !closedQuery.error)}
           error={closedQuery.error}
           stale={closedQuery.stale}
-          viewerLogin={viewerLogin}
+          onClear={onClearClosed}
         />
         <ListToolbar
           filters={filters}
