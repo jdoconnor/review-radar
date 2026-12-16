@@ -1,9 +1,10 @@
 import type { RateLimit } from "./types";
 
 /**
- * Recently closed: my pull requests that were merged or closed in the last few
- * days. A closed PR drops out of "My pull requests" the moment it closes, so
- * without this a merge, or a PR someone closed on you, is easy to miss. One
+ * Recently closed: my pull requests that were closed without merging in the
+ * last few days. A closed PR drops out of "My pull requests" the moment it
+ * closes, so a PR someone closed on you is easy to miss. Merged PRs are not
+ * listed: a merge is the outcome the author wanted. One
  * lean request — no reviews, comments or checks — like the mentions panel.
  */
 
@@ -21,9 +22,8 @@ export const CLOSED_QUERY = `
     search(query: $search, type: ISSUE, first: ${CLOSED_PAGE_SIZE}) {
       nodes {
         ... on PullRequest {
-          id number title url state merged mergedAt closedAt
+          id number title url state merged closedAt
           repository { nameWithOwner }
-          mergedBy { login }
         }
       }
     }
@@ -35,12 +35,12 @@ export const CLOSED_QUERY = `
 /**
  * The search text. GitHub's `closed:` qualifier takes a date, not a time, so
  * the query reaches back to the start of the cutoff day and
- * {@link recentlyClosed} trims to the exact window. `is:closed` includes
+ * {@link recentlyClosed} trims to the exact window. `is:unmerged` leaves out
  * merged pull requests.
  */
 export function closedSearchText(now = Date.now()): string {
   const since = new Date(now - CLOSED_WINDOW_MS).toISOString().slice(0, 10);
-  return `is:pr is:closed author:@me archived:false closed:>=${since} sort:updated-desc`;
+  return `is:pr is:closed is:unmerged author:@me archived:false closed:>=${since} sort:updated-desc`;
 }
 
 export function closedVariables(now = Date.now()): Record<string, unknown> {
@@ -54,10 +54,8 @@ export interface ClosedNode {
   url?: string;
   state?: string;
   merged?: boolean;
-  mergedAt?: string | null;
   closedAt?: string | null;
   repository?: { nameWithOwner: string } | null;
-  mergedBy?: { login: string } | null;
 }
 
 export interface ClosedPayload {
@@ -74,10 +72,7 @@ export interface ClosedPullRequest {
   number: number;
   title: string;
   url: string;
-  outcome: "merged" | "closed";
-  /** When it merged, or was closed without merging. */
   closedAt: string;
-  mergedBy: string;
 }
 
 /**
@@ -94,8 +89,8 @@ export function recentlyClosed(
     const pr = node as ClosedNode | null;
     if (!pr || typeof pr.id !== "string" || typeof pr.number !== "number") continue;
     if (pr.state === "OPEN") continue;
-    const merged = pr.merged === true || pr.state === "MERGED";
-    const closedAt = (merged ? pr.mergedAt : null) ?? pr.closedAt ?? null;
+    if (pr.merged === true || pr.state === "MERGED") continue;
+    const closedAt = pr.closedAt ?? null;
     if (!closedAt) continue;
     const time = Date.parse(closedAt);
     if (!Number.isFinite(time) || now - time > CLOSED_WINDOW_MS) continue;
@@ -107,10 +102,21 @@ export function recentlyClosed(
       number: pr.number,
       title: pr.title ?? "",
       url: pr.url ?? "",
-      outcome: merged ? "merged" : "closed",
       closedAt,
-      mergedBy: pr.mergedBy?.login ?? "",
     });
   }
   return result.sort((left, right) => Date.parse(right.closedAt) - Date.parse(left.closedAt));
+}
+
+/** The last-seen key for one closed PR, kept in the same map as the others. */
+export function closedSeenKey(pr: Pick<ClosedPullRequest, "id">): string {
+  return `closed:${pr.id}`;
+}
+
+/**
+ * Whether the viewer cleared this PR. Clearing records a time, so a PR that
+ * reopens and closes again (a later `closedAt`) comes back.
+ */
+export function isClosedCleared(pr: ClosedPullRequest, seenAt: number | null): boolean {
+  return seenAt !== null && seenAt >= Date.parse(pr.closedAt);
 }

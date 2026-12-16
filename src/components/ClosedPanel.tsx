@@ -7,15 +7,16 @@ interface Props {
   loading: boolean;
   error: GithubError | null;
   stale: boolean;
-  viewerLogin: string | null;
+  onClear: (pr: ClosedPullRequest) => void;
 }
 
 /**
- * My pull requests that closed in the last few days, newest first. Closing is
+ * My pull requests closed without merging in the last few days, newest
+ * first. Each can be cleared one at a time. Closing is
  * an event, not standing state, so this is a short feed rather than a queue:
  * what happened, to which PR, and when. Always open, like the mentions panel.
  */
-export function ClosedPanel({ items, loading, error, stale, viewerLogin }: Props) {
+export function ClosedPanel({ items, loading, error, stale, onClear }: Props) {
   const span = `last ${CLOSED_WINDOW_DAYS} days`;
   return (
     <section
@@ -46,7 +47,7 @@ export function ClosedPanel({ items, loading, error, stale, viewerLogin }: Props
           </p>
         ) : (
           <p className="hint" data-testid="closed-empty">
-            None of your pull requests closed in the {span}.
+            No uncleared pull requests of yours were closed in the {span}.
           </p>
         )
       ) : (
@@ -56,19 +57,10 @@ export function ClosedPanel({ items, loading, error, stale, viewerLogin }: Props
               key={pr.id}
               className="closed-item"
               data-testid="closed-pr"
-              data-outcome={pr.outcome}
-              data-subject-key={pr.key}
+                           data-subject-key={pr.key}
             >
               <a href={pr.url} target="_blank" rel="noreferrer" className="closed-link">
                 <span className="closed-line">
-                  <span
-                    className={`badge badge-sm ${pr.outcome === "merged" ? "badge-success" : "badge-ghost"}`}
-                  >
-                    {pr.outcome === "merged" ? "Merged" : "Closed"}
-                  </span>
-                  {pr.outcome === "merged" && pr.mergedBy && pr.mergedBy !== viewerLogin ? (
-                    <span className="closed-muted">by @{pr.mergedBy}</span>
-                  ) : null}
                   <span className="closed-where">{pr.key}</span>
                 </span>
                 <span className="closed-title">{pr.title}</span>
@@ -76,6 +68,15 @@ export function ClosedPanel({ items, loading, error, stale, viewerLogin }: Props
               <span className="closed-age">
                 <Age iso={pr.closedAt} />
               </span>
+              <button
+                type="button"
+                className="btn btn-xs btn-ghost"
+                onClick={() => onClear(pr)}
+                aria-label={`Clear ${pr.key}`}
+                data-testid="closed-clear"
+              >
+                Clear
+              </button>
             </li>
           ))}
         </ul>

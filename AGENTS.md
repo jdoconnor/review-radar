@@ -137,7 +137,7 @@ src/
     Dashboard.tsx          tabs, polling, cache/rate-limit indicators
     PullRequestList.tsx    filters, sorting, keyboard navigation
     PullRequestRow.tsx     one PR
-    ClosedPanel.tsx        my PRs merged/closed in the last 3 days
+    ClosedPanel.tsx        my PRs closed unmerged in the last 3 days, clearable
     TokenSetup.tsx         token entry + validation
     Bits.tsx               status icons, pills, empty states, relative time
   hooks/useCachedQuery.ts  cache-first fetch + stale-while-revalidate + polling
