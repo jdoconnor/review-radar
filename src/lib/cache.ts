@@ -198,12 +198,6 @@ export async function writeCache<T>(entry: CacheEntry<T>): Promise<void> {
   if (result !== "error") broadcast({ type: "write", key: entry.key });
 }
 
-export async function deleteCache(key: string): Promise<void> {
-  memory.delete(key);
-  await withStore("readwrite", (store) => store.delete(key) as IDBRequest<undefined>);
-  broadcast({ type: "write", key });
-}
-
 export async function clearCache(): Promise<void> {
   cacheChannel();
   memory.clear();

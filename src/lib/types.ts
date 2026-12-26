@@ -231,7 +231,6 @@ export interface PullRequestSummary {
   url: string;
   repo: string;
   author: string;
-  authorAvatarUrl: string | null;
   isDraft: boolean;
   createdAt: string;
   updatedAt: string;
@@ -278,7 +277,6 @@ export interface PullRequestSummary {
   botChangeRequesters?: string[];
   comments: number;
   newActivity: number;
-  lastSeenAt: number | null;
   /** Unread `@viewer` mentions on this pull request; see lib/mentions.ts. */
   unreadMentions?: number;
   checks: CheckSummary;

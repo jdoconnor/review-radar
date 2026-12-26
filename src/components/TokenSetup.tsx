@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { GithubError, fetchGraphQL } from "../lib/github";
 import { VIEWER_QUERY } from "../lib/queries";
+import { SESSION_VIEWER_KEY } from "../lib/settings";
 import type { ResolvedTheme } from "../lib/theme";
 import type { ViewerPayload } from "../lib/types";
 import { ThemeToggle } from "./ThemeToggle";
@@ -28,7 +29,7 @@ export function TokenSetup({ onSave, theme, onToggleTheme }: Props) {
     try {
       const result = await fetchGraphQL<ViewerPayload>(trimmed, VIEWER_QUERY, {});
       onSave(trimmed);
-      sessionStorage.setItem("review-radar.viewer", result.data.viewer.login);
+      sessionStorage.setItem(SESSION_VIEWER_KEY, result.data.viewer.login);
     } catch (caught) {
       const message =
         caught instanceof GithubError

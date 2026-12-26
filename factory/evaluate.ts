@@ -1,6 +1,5 @@
 import { existsSync, mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
-import type { FactoryConfig } from "./config";
 import { factoryPath } from "./config";
 import { run } from "./exec";
 import type { Scenario } from "./holdout";

@@ -6,7 +6,6 @@ import type {
   PageInfo,
   PullRequestNode,
   SearchPayload,
-  ViewerPayload,
 } from "./types";
 
 /** How many pull requests one list request fetches. The first page is 25;
@@ -359,8 +358,4 @@ export function withMergeStatuses(
     const status = statuses.get(pr.id);
     return status === undefined ? pr : { ...pr, mergeStateStatus: status };
   });
-}
-
-export function isViewerPayload(payload: unknown): payload is ViewerPayload {
-  return Boolean(payload && typeof payload === "object" && "viewer" in payload);
 }
