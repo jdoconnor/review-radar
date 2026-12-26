@@ -12,10 +12,12 @@ import {
   markSeen,
   markManySeen,
   clearLastSeen,
+  clearViewerSession,
   lastSeenFor,
   baselineFor,
   ensureBaseline,
   parseBotLogins,
+  SESSION_VIEWER_KEY,
 } from "../lib/settings";
 import {
   CLOSED_QUERY,
@@ -82,7 +84,7 @@ export function Dashboard({ settings, onChange, theme, onToggleTheme, onSignOut 
   const [seenVersion, setSeenVersion] = useState(0);
   const [showSettings, setShowSettings] = useState(false);
   const [cacheInfo, setCacheInfo] = useState<CacheStats | null>(null);
-  const [online, setOnline] = useState(typeof navigator === "undefined" ? true : navigator.onLine);
+  const online = typeof navigator === "undefined" ? true : navigator.onLine;
   const [documentHidden, setDocumentHidden] = useState(typeof document === "undefined" ? true : document.hidden);
   const [filters, setFilters] = useState<Filters>(EMPTY_FILTERS);
   const [sort, setSort] = useState<SortOrder>(DEFAULT_SORT[settings.defaultTab]);
@@ -208,7 +210,7 @@ export function Dashboard({ settings, onChange, theme, onToggleTheme, onSignOut 
 
   const sessionViewer = (() => {
     try {
-      return sessionStorage.getItem("review-radar.viewer");
+      return sessionStorage.getItem(SESSION_VIEWER_KEY);
     } catch {
       return null;
     }
@@ -496,7 +498,6 @@ export function Dashboard({ settings, onChange, theme, onToggleTheme, onSignOut 
   }, [runManualRefresh, tab, reviewQuery, mineQuery]);
 
   const activeQuery = tab === "review" ? reviewQuery : mineQuery;
-  const inactiveQuery = tab === "review" ? mineQuery : reviewQuery;
   const rateLimit = activeQuery.rateLimit;
   const resetAt = rateLimit?.resetAt ? new Date(rateLimit.resetAt) : null;
   const activeLastUpdated = activeQuery.lastUpdated;
@@ -505,6 +506,7 @@ export function Dashboard({ settings, onChange, theme, onToggleTheme, onSignOut 
   // A token change is a user change. Never let the next person on this browser
   // inherit the previous person's cached pull requests or last-seen marks.
   const resetLocalData = useCallback(async (): Promise<void> => {
+    clearViewerSession();
     await clearCache();
     clearLastSeen();
     setSeenVersion((value) => value + 1);
@@ -522,6 +524,11 @@ export function Dashboard({ settings, onChange, theme, onToggleTheme, onSignOut 
     if (!showSettings) return;
     void cacheStats().then(setCacheInfo);
   }, [showSettings]);
+
+  // Drop stale cached responses on startup, at most once every six hours.
+  useEffect(() => {
+    void pruneCacheIfDue();
+  }, []);
 
   const saveToken = async (token: string): Promise<void> => {
     await resetLocalData();

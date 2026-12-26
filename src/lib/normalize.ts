@@ -627,7 +627,6 @@ export function toSummary(
     url: pr.url,
     repo: pr.repository.nameWithOwner,
     author: pr.author?.login ?? "ghost",
-    authorAvatarUrl: pr.author?.avatarUrl ?? null,
     isDraft: pr.isDraft,
     createdAt: pr.createdAt,
     updatedAt: pr.updatedAt,
@@ -656,7 +655,6 @@ export function toSummary(
     botChangeRequesters: changeRequests.bots,
     comments: pr.comments?.totalCount ?? 0,
     newActivity: activityAfter(pr, options.lastSeenAt, viewerLogin),
-    lastSeenAt: options.lastSeenAt,
     checks,
     readiness,
   };

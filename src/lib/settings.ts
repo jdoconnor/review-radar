@@ -142,6 +142,18 @@ export function clearToken(): void {
   remove(TOKEN_KEY);
 }
 
+/** Session key that holds the viewer login until the next token is saved. */
+export const SESSION_VIEWER_KEY = "review-radar.viewer";
+
+/** Forget the session's viewer login, so a previous user does not stay on screen. */
+export function clearViewerSession(): void {
+  try {
+    if (typeof sessionStorage !== "undefined") sessionStorage.removeItem(SESSION_VIEWER_KEY);
+  } catch {
+    // A locked-down browser just keeps the value in memory.
+  }
+}
+
 type LastSeenMap = Record<string, number>;
 
 function readLastSeen(): LastSeenMap {
